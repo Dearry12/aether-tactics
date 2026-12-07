@@ -7,6 +7,7 @@ final class UnitNode: SKNode {
     private let hpBarBg: SKShapeNode
     private let hpBarFill: SKShapeNode
     private let hpText: SKLabelNode
+    private let threatBadge: SKLabelNode
     private var apDots: [SKShapeNode] = []
     private let barWidth: CGFloat
     
@@ -14,12 +15,13 @@ final class UnitNode: SKNode {
         self.model = model
         
         let radius = tileSize * 0.31
-        self.barWidth = tileSize * 0.78
+        self.barWidth = tileSize * 0.82
         self.bodyShape = SKShapeNode(circleOfRadius: radius)
         self.labelNode = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         self.hpBarBg = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5), cornerRadius: 2.5)
         self.hpBarFill = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5), cornerRadius: 2.5)
         self.hpText = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        self.threatBadge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         
         super.init()
         setupVisuals(radius: radius)
@@ -40,7 +42,6 @@ final class UnitNode: SKNode {
         labelNode.verticalAlignmentMode = .center
         addChild(labelNode)
         
-        // HP Bar di bawah karakter
         let barY = -radius - 7
         hpBarBg.fillColor = SKColor(white: 0.15, alpha: 0.9)
         hpBarBg.strokeColor = SKColor(white: 1.0, alpha: 0.3)
@@ -55,12 +56,11 @@ final class UnitNode: SKNode {
         hpBarFill.position = CGPoint(x: 0, y: barY)
         addChild(hpBarFill)
         
-        hpText.fontSize = 9.5
+        hpText.fontSize = 9.0
         hpText.fontColor = .white
         hpText.position = CGPoint(x: 0, y: barY - 11)
         addChild(hpText)
         
-        // Indikator Titik AP (5 slot untuk tim pemain) di atas karakter
         if model.team == .player {
             let dotSpacing: CGFloat = 7.5
             let startX = -CGFloat(model.maxAP - 1) * dotSpacing / 2.0
@@ -72,6 +72,14 @@ final class UnitNode: SKNode {
                 addChild(dot)
                 apDots.append(dot)
             }
+        } else {
+            // Indikator ancaman (!) jika musuh dalam jarak serang pemain
+            threatBadge.text = "!"
+            threatBadge.fontSize = 14
+            threatBadge.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
+            threatBadge.position = CGPoint(x: radius + 4, y: radius - 2)
+            threatBadge.isHidden = true
+            addChild(threatBadge)
         }
         
         updateStatsDisplay()
@@ -82,7 +90,9 @@ final class UnitNode: SKNode {
             bodyShape.fillColor = model.unitClass == .vanguard
                 ? SKColor(red: 0.0, green: 0.72, blue: 0.98, alpha: 1.0)
                 : SKColor(red: 0.56, green: 0.34, blue: 0.98, alpha: 1.0)
-            bodyShape.strokeColor = .white
+            bodyShape.strokeColor = model.level > 1
+                ? SKColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 1.0)
+                : .white
         } else {
             bodyShape.fillColor = SKColor(red: 0.92, green: 0.22, blue: 0.28, alpha: 1.0)
             bodyShape.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 1.0)
@@ -90,13 +100,18 @@ final class UnitNode: SKNode {
     }
     
     func updateStatsDisplay() {
+        applyDefaultColor()
         let ratio = max(0, min(1, CGFloat(model.currentHP) / CGFloat(model.maxHP)))
         hpBarFill.xScale = max(0.01, ratio)
-        hpText.text = "\(model.currentHP)/\(model.maxHP)"
+        
+        if model.team == .player {
+            hpText.text = "Lv\(model.level) • \(model.currentHP)/\(model.maxHP)"
+        } else {
+            hpText.text = "\(model.currentHP)/\(model.maxHP)"
+        }
         
         for (index, dot) in apDots.enumerated() {
             if index < model.currentAP {
-                // Warna emas jika AP tersimpan melewati batas normal (>3), cyan untuk AP reguler
                 dot.fillColor = index >= 3
                     ? SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
                     : SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)
@@ -104,6 +119,10 @@ final class UnitNode: SKNode {
                 dot.fillColor = SKColor(white: 0.2, alpha: 0.6)
             }
         }
+    }
+    
+    func setThreatWarning(_ active: Bool) {
+        threatBadge.isHidden = !active
     }
     
     func playHitFlash() {

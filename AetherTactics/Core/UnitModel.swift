@@ -12,6 +12,11 @@ enum UnitClass {
     case golemBoss      // Boss Lantai 3
 }
 
+enum ActiveSkillSlot {
+    case skill1
+    case skill2
+}
+
 final class UnitModel: Identifiable {
     let id = UUID()
     let name: String
@@ -30,41 +35,73 @@ final class UnitModel: Identifiable {
     var attackRange: Int
     var attackDamage: Int
     
+    // Sistem Level Up & Progression
+    var level: Int = 1
+    var currentXP: Int = 0
+    let xpThreshold: Int = 100
+    var pendingLevelUps: Int = 0
+    var hasUnlockedSkill2: Bool = false
+    
     var isAlive: Bool { currentHP > 0 }
     
     var roleTag: String {
         switch unitClass {
         case .vanguard: return "MELEE TANK"
-        case .arcanist: return "RANGED SUPPORT"
+        case .arcanist: return "RANGED MAGE"
         case .skeletonMinion: return "DUNGEON FOE"
         case .golemBoss: return "FLOOR BOSS"
         }
     }
     
-    var skillTitle: String {
-        switch unitClass {
-        case .vanguard: return "SHIELD BASH (2 AP)"
-        case .arcanist: return "AETHER MEND (2 AP)"
+    // MARK: - Skill 1 & Skill 2 Definitions
+    func skillTitle(slot: ActiveSkillSlot) -> String {
+        switch (unitClass, slot) {
+        case (.vanguard, .skill1): return "SHIELD BASH (2 AP)"
+        case (.vanguard, .skill2): return "IRON CLEAVE (2 AP)"
+        case (.arcanist, .skill1): return "AETHER MEND (2 AP)"
+        case (.arcanist, .skill2): return "CHAIN BOLT (2 AP)"
         default: return ""
         }
     }
     
-    var skillRange: Int {
-        switch unitClass {
-        case .vanguard: return 1
-        case .arcanist: return 4
+    func skillRange(slot: ActiveSkillSlot) -> Int {
+        switch (unitClass, slot) {
+        case (.vanguard, .skill1): return 1
+        case (.vanguard, .skill2): return 1
+        case (.arcanist, .skill1): return 4
+        case (.arcanist, .skill2): return 4
         default: return 0
         }
     }
     
-    var skillDescription: String {
-        switch unitClass {
-        case .vanguard:
-            return "Range 1: Deals 25 DMG & knocks target back 1 tile (+20 DMG if slammed into wall/trap)."
-        case .arcanist:
+    func skillDescription(slot: ActiveSkillSlot) -> String {
+        switch (unitClass, slot) {
+        case (.vanguard, .skill1):
+            return "Range 1: Deals 25 DMG & knocks foe back 1 tile (+20 DMG into wall/trap)."
+        case (.vanguard, .skill2):
+            return "Range 1 AoE: Strikes ALL adjacent enemies for \(attackDamage) DMG & restores +15 HP."
+        case (.arcanist, .skill1):
             return "Range 4: Restores +35 HP to any ally within 4 tiles."
+        case (.arcanist, .skill2):
+            return "Range 4 Chain: Deals \(attackDamage + 10) DMG to target & arcs 25 DMG to 1 nearby foe."
         default:
             return ""
+        }
+    }
+    
+    var statUpgradePreview: String {
+        switch unitClass {
+        case .vanguard: return "+30 Max HP & +8 ATK"
+        case .arcanist: return "+12 ATK & +15 Max HP"
+        default: return ""
+        }
+    }
+    
+    var skill2UnlockPreview: String {
+        switch unitClass {
+        case .vanguard: return "Unlock IRON CLEAVE (AoE + Heal)"
+        case .arcanist: return "Unlock CHAIN BOLT (2-Target Arc)"
+        default: return ""
         }
     }
     
@@ -80,12 +117,41 @@ final class UnitModel: Identifiable {
         self.attackDamage = attackDamage
     }
     
-    /// Menyimpan sisa AP dari giliran sebelumnya dan menambah +3 AP (maksimal 5 AP)
+    func gainXP(_ amount: Int) {
+        guard team == .player, isAlive else { return }
+        currentXP += amount
+        while currentXP >= xpThreshold {
+            currentXP -= xpThreshold
+            level += 1
+            pendingLevelUps += 1
+        }
+    }
+    
+    func applyStatUpgrade() {
+        if unitClass == .vanguard {
+            maxHP += 30
+            currentHP = min(maxHP, currentHP + 30)
+            attackDamage += 8
+        } else if unitClass == .arcanist {
+            attackDamage += 12
+            maxHP += 15
+            currentHP = min(maxHP, currentHP + 15)
+        }
+        pendingLevelUps = max(0, pendingLevelUps - 1)
+    }
+    
+    func applySkill2Unlock() {
+        hasUnlockedSkill2 = true
+        // Bonus kecil HP saat membuka skill baru
+        maxHP += 10
+        currentHP = min(maxHP, currentHP + 10)
+        pendingLevelUps = max(0, pendingLevelUps - 1)
+    }
+    
     func regenerateTurnAP() {
         currentAP = min(maxAP, currentAP + apPerTurn)
     }
     
-    /// Reset ke 3 AP awal saat memulai lantai baru
     func resetFloorAP() {
         currentAP = apPerTurn
     }
