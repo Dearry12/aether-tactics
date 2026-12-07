@@ -1,8 +1,19 @@
 import Foundation
 
+enum TileType {
+    case floor
+    case obstacle
+    case chest
+    case trap
+}
+
 struct TileData {
     let coord: GridCoord
-    var isWalkable: Bool = true
+    var type: TileType = .floor
+    
+    var isWalkable: Bool {
+        return type != .obstacle
+    }
 }
 
 final class GridMap {
@@ -20,7 +31,7 @@ final class GridMap {
         for x in 0..<columns {
             for y in 0..<rows {
                 let coord = GridCoord(x: x, y: y)
-                tiles[coord] = TileData(coord: coord, isWalkable: true)
+                tiles[coord] = TileData(coord: coord, type: .floor)
             }
         }
     }
@@ -29,13 +40,17 @@ final class GridMap {
         return coord.x >= 0 && coord.x < columns && coord.y >= 0 && coord.y < rows
     }
     
+    func tileType(at coord: GridCoord) -> TileType {
+        return tiles[coord]?.type ?? .obstacle
+    }
+    
+    func setTileType(_ type: TileType, at coord: GridCoord) {
+        guard isValid(coord) else { return }
+        tiles[coord]?.type = type
+    }
+    
     func isWalkable(_ coord: GridCoord) -> Bool {
         guard isValid(coord), let tile = tiles[coord] else { return false }
         return tile.isWalkable
-    }
-    
-    func setWalkable(_ isWalkable: Bool, at coord: GridCoord) {
-        guard isValid(coord) else { return }
-        tiles[coord]?.isWalkable = isWalkable
     }
 }

@@ -14,7 +14,6 @@ struct Pathfinder {
             if current.cost >= maxSteps { continue }
             
             for neighbor in current.coord.neighbors() {
-                // Pastikan petak valid, bisa dilewati, dan tidak ditempati unit lain
                 guard grid.isWalkable(neighbor), !occupiedCoords.contains(neighbor) else { continue }
                 
                 let newCost = current.cost + 1
@@ -25,13 +24,43 @@ struct Pathfinder {
             }
         }
         
-        visitedCosts.removeValue(forKey: start) // Hapus posisi awal dari daftar tujuan
+        visitedCosts.removeValue(forKey: start)
         return visitedCosts
     }
-}//
-//  Pathfinder.swift
-//  AetherTactics
-//
-//  Created by Derry Meiraldy on 12/7/26.
-//
-
+    
+    /// Mengembalikan urutan koordinat jalur terpendek dari start ke goal
+    static func findPath(from start: GridCoord, to goal: GridCoord, grid: GridMap, occupiedCoords: Set<GridCoord>) -> [GridCoord] {
+        var cameFrom: [GridCoord: GridCoord] = [:]
+        var queue: [GridCoord] = [start]
+        var visited: Set<GridCoord> = [start]
+        var index = 0
+        
+        while index < queue.count {
+            let current = queue[index]
+            index += 1
+            
+            if current == goal { break }
+            
+            for neighbor in current.neighbors() {
+                guard !visited.contains(neighbor),
+                      grid.isWalkable(neighbor),
+                      !occupiedCoords.contains(neighbor) else { continue }
+                
+                visited.insert(neighbor)
+                cameFrom[neighbor] = current
+                queue.append(neighbor)
+            }
+        }
+        
+        guard cameFrom[goal] != nil else { return [] }
+        
+        var path: [GridCoord] = [goal]
+        var curr = goal
+        while let prev = cameFrom[curr], prev != start {
+            path.append(prev)
+            curr = prev
+        }
+        path.append(start)
+        return path.reversed()
+    }
+}

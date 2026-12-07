@@ -4,18 +4,24 @@ final class UnitNode: SKNode {
     let model: UnitModel
     private let bodyShape: SKShapeNode
     private let labelNode: SKLabelNode
-    private let hpLabel: SKLabelNode
+    private let hpBarBg: SKShapeNode
+    private let hpBarFill: SKShapeNode
+    private let hpText: SKLabelNode
+    private var apDots: [SKShapeNode] = []
+    private let barWidth: CGFloat
     
     init(model: UnitModel, tileSize: CGFloat) {
         self.model = model
         
-        let radius = tileSize * 0.34
+        let radius = tileSize * 0.31
+        self.barWidth = tileSize * 0.78
         self.bodyShape = SKShapeNode(circleOfRadius: radius)
-        self.labelNode = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        self.hpLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
+        self.labelNode = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        self.hpBarBg = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5), cornerRadius: 2.5)
+        self.hpBarFill = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5), cornerRadius: 2.5)
+        self.hpText = SKLabelNode(fontNamed: "AvenirNext-Bold")
         
         super.init()
-        
         setupVisuals(radius: radius)
     }
     
@@ -24,35 +30,95 @@ final class UnitNode: SKNode {
     }
     
     private func setupVisuals(radius: CGFloat) {
-        // Warna berdasarkan tim
-        if model.team == .player {
-            bodyShape.fillColor = model.unitClass == .vanguard
-                ? SKColor(red: 0.0, green: 0.75, blue: 1.0, alpha: 1.0)
-                : SKColor(red: 0.55, green: 0.35, blue: 1.0, alpha: 1.0)
-            bodyShape.strokeColor = .white
-        } else {
-            bodyShape.fillColor = SKColor(red: 0.95, green: 0.25, blue: 0.30, alpha: 1.0)
-            bodyShape.strokeColor = SKColor(red: 1.0, green: 0.8, blue: 0.2, alpha: 1.0)
-        }
+        applyDefaultColor()
         bodyShape.lineWidth = 2.5
         addChild(bodyShape)
         
-        // Inisial Unit (V, A, G)
         labelNode.text = String(model.name.prefix(1))
         labelNode.fontSize = radius * 0.95
         labelNode.fontColor = .white
         labelNode.verticalAlignmentMode = .center
         addChild(labelNode)
         
-        // Teks HP di bawah lingkaran unit
-        hpLabel.fontSize = 11
-        hpLabel.fontColor = .white
-        hpLabel.position = CGPoint(x: 0, y: -radius - 12)
-        updateHPDisplay()
-        addChild(hpLabel)
+        // HP Bar di bawah karakter
+        let barY = -radius - 7
+        hpBarBg.fillColor = SKColor(white: 0.15, alpha: 0.9)
+        hpBarBg.strokeColor = SKColor(white: 1.0, alpha: 0.3)
+        hpBarBg.lineWidth = 1.0
+        hpBarBg.position = CGPoint(x: 0, y: barY)
+        addChild(hpBarBg)
+        
+        hpBarFill.fillColor = model.team == .player
+            ? SKColor(red: 0.18, green: 0.85, blue: 0.45, alpha: 1.0)
+            : SKColor(red: 0.95, green: 0.25, blue: 0.30, alpha: 1.0)
+        hpBarFill.strokeColor = .clear
+        hpBarFill.position = CGPoint(x: 0, y: barY)
+        addChild(hpBarFill)
+        
+        hpText.fontSize = 9.5
+        hpText.fontColor = .white
+        hpText.position = CGPoint(x: 0, y: barY - 11)
+        addChild(hpText)
+        
+        // Indikator Titik AP (5 slot untuk tim pemain) di atas karakter
+        if model.team == .player {
+            let dotSpacing: CGFloat = 7.5
+            let startX = -CGFloat(model.maxAP - 1) * dotSpacing / 2.0
+            for i in 0..<model.maxAP {
+                let dot = SKShapeNode(circleOfRadius: 2.4)
+                dot.position = CGPoint(x: startX + CGFloat(i) * dotSpacing, y: radius + 7)
+                dot.lineWidth = 0.8
+                dot.strokeColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.8)
+                addChild(dot)
+                apDots.append(dot)
+            }
+        }
+        
+        updateStatsDisplay()
     }
     
-    func updateHPDisplay() {
-        hpLabel.text = "HP \(model.currentHP)/\(model.maxHP)"
+    private func applyDefaultColor() {
+        if model.team == .player {
+            bodyShape.fillColor = model.unitClass == .vanguard
+                ? SKColor(red: 0.0, green: 0.72, blue: 0.98, alpha: 1.0)
+                : SKColor(red: 0.56, green: 0.34, blue: 0.98, alpha: 1.0)
+            bodyShape.strokeColor = .white
+        } else {
+            bodyShape.fillColor = SKColor(red: 0.92, green: 0.22, blue: 0.28, alpha: 1.0)
+            bodyShape.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 1.0)
+        }
+    }
+    
+    func updateStatsDisplay() {
+        let ratio = max(0, min(1, CGFloat(model.currentHP) / CGFloat(model.maxHP)))
+        hpBarFill.xScale = max(0.01, ratio)
+        hpText.text = "\(model.currentHP)/\(model.maxHP)"
+        
+        for (index, dot) in apDots.enumerated() {
+            if index < model.currentAP {
+                // Warna emas jika AP tersimpan melewati batas normal (>3), cyan untuk AP reguler
+                dot.fillColor = index >= 3
+                    ? SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
+                    : SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)
+            } else {
+                dot.fillColor = SKColor(white: 0.2, alpha: 0.6)
+            }
+        }
+    }
+    
+    func playHitFlash() {
+        let flashWhite = SKAction.run { [weak self] in self?.bodyShape.fillColor = .white }
+        let wait = SKAction.wait(forDuration: 0.09)
+        let restore = SKAction.run { [weak self] in self?.applyDefaultColor() }
+        run(SKAction.sequence([flashWhite, wait, restore]))
+    }
+    
+    func playHealPulse() {
+        let scaleUp = SKAction.scale(to: 1.18, duration: 0.12)
+        let scaleDown = SKAction.scale(to: 1.0, duration: 0.15)
+        bodyShape.strokeColor = SKColor(red: 0.2, green: 0.95, blue: 0.5, alpha: 1.0)
+        run(SKAction.sequence([scaleUp, scaleDown])) { [weak self] in
+            self?.applyDefaultColor()
+        }
     }
 }
