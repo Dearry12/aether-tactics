@@ -7,6 +7,11 @@ final class GameScene: SKScene {
         let restoredAP: Int
     }
     
+    private enum ElementalTag {
+        case shock
+        case poison
+    }
+    
     var selectedPartyClasses: [UnitClass] = [.vanguard, .arcanist]
     private var activeRelics: [RunRelic] = []
     private var shadowBlinkEmpowerIDs: Set<UUID> = []
@@ -681,17 +686,24 @@ final class GameScene: SKScene {
     }
     
     private func enemyIntelDescription(for enemy: UnitModel) -> String {
+        var statusPrefix = ""
+        if enemy.shockTurns > 0 {
+            statusPrefix = "[⚡SHOCKED: +20% DMG taken, -1 AP] "
+        } else if enemy.poisonTurns > 0 {
+            statusPrefix = "[☠POISONED: 12 DoT/turn — Hit w/ Shock for Resonance!] "
+        }
+        
         switch enemy.unitClass {
         case .skeletonMinion:
-            return "Corridor Guard (Melee Rng 1). Sandwich with both heroes for Flanking Crit!"
+            return statusPrefix + "Corridor Guard (Rng 1). Sandwich with both heroes for Flanking Crit!"
         case .shadowAssassin:
-            return "High-mobility flanker (4 AP). Push into pillars with Bash for bonus slam DMG!"
+            return statusPrefix + "High-mobility flanker (4 AP). Push into pillars with Bash for slam DMG!"
         case .necroMage:
-            return "Ranged caster (Rng 3). Fragile up close—close the gap or Shadow Blink behind!"
+            return statusPrefix + "Ranged caster (Rng 3). Fragile up close—close the gap or Shadow Blink!"
         case .golemBoss:
-            return "Overlord (280 HP). Marks red SLAM zones at turn end—evacuate before next turn!"
+            return statusPrefix + "Overlord (280 HP). Marks red SLAM zones at turn end—evacuate!"
         default:
-            return "Hostile dungeon unit."
+            return statusPrefix + "Hostile dungeon unit."
         }
     }
     
@@ -806,7 +818,7 @@ final class GameScene: SKScene {
                 }
             } else {
                 unitTitleLabel.text = "SELECT A HERO OR ENEMY"
-                unitStatsLabel.text = "Tap an enemy to inspect its danger zone & stats!"
+                unitStatsLabel.text = "Combine SHOCK + POISON for Aether Resonance AoE!"
                 skillDescLabel.text = activeRelics.isEmpty
                     ? "Blue Orb = Aether Shrine (+25 HP & +2 AP). Gold Chest = Relic Buff."
                     : "Active Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
@@ -835,7 +847,7 @@ final class GameScene: SKScene {
             skillButton.isHidden = true
             unitTitleLabel.text = "ENEMY PHASE"
             unitStatsLabel.text = "Monsters are executing tactical moves..."
-            skillDescLabel.text = "Assassins move fast; Necromancers strike from Range 3."
+            skillDescLabel.text = "Shocked enemies lose 1 AP; Poisoned enemies suffer 12 DoT."
             
         case .victory:
             skillButton.isHidden = true
@@ -866,7 +878,7 @@ final class GameScene: SKScene {
             actionButton.alpha = 1.0
             unitTitleLabel.text = "DEFEATED ON FLOOR \(currentFloor)"
             unitStatsLabel.text = "Your party was wiped out"
-            skillDescLabel.text = "Tip: Sandwich enemies for Flanking Crits and dodge red Boss Slam tiles."
+            skillDescLabel.text = "Tip: Combine Shock + Poison for Resonance AoE and dodge red Boss Slam tiles."
         }
     }
     
@@ -1231,6 +1243,49 @@ final class GameScene: SKScene {
         }
     }
     
+    // MARK: - Elemental Status & Aether Resonance Combo Engine
+    private func applyElementalEffect(to target: UnitModel, element: ElementalTag, sourceHero: UnitModel) {
+        guard target.isAlive, target.team == .enemy, let tNode = unitNodes[target.id] else { return }
+        let pos = tNode.position
+        
+        // Cek Reaksi Aether Resonance (Shock + Poison atau Poison + Shock)
+        if (element == .shock && target.poisonTurns > 0) || (element == .poison && target.shockTurns > 0) {
+            target.shockTurns = 0
+            target.poisonTurns = 0
+            
+            SoundEngine.shared.play(.levelUp)
+            spawnShockwaveRing(at: pos, color: .yellow)
+            spawnImpactParticles(at: pos, color: .yellow)
+            shakeScreen(intensity: 9)
+            showFloatingText("⚡AETHER RESONANCE!⚡", color: SKColor(red: 1.0, green: 0.85, blue: 0.20, alpha: 1.0), at: CGPoint(x: pos.x, y: pos.y + 18), isCrit: true)
+            
+            let blastTargets = units.filter { $0.isAlive && $0.team == .enemy && $0.coord.manhattanDistance(to: target.coord) <= 1 }
+            for foe in blastTargets {
+                foe.currentHP = max(0, foe.currentHP - 28)
+                if let fNode = unitNodes[foe.id] {
+                    fNode.updateStatsDisplay()
+                    fNode.playHitFlash()
+                    showFloatingText("-28 RESONANCE!", color: .yellow, at: fNode.position)
+                }
+                if !foe.isAlive {
+                    handleUnitDefeated(foe, killer: sourceHero)
+                }
+            }
+            return
+        }
+        
+        switch element {
+        case .shock:
+            target.shockTurns = 2
+            tNode.updateStatsDisplay()
+            showFloatingText("⚡SHOCKED!", color: SKColor(red: 0.80, green: 0.50, blue: 1.0, alpha: 1.0), at: CGPoint(x: pos.x, y: pos.y + 14))
+        case .poison:
+            target.poisonTurns = 2
+            tNode.updateStatsDisplay()
+            showFloatingText("☠POISONED!", color: SKColor(red: 0.18, green: 0.95, blue: 0.62, alpha: 1.0), at: CGPoint(x: pos.x, y: pos.y + 14))
+        }
+    }
+    
     // MARK: - Step-by-Step Tactical Hop & Afterimage Trail
     private func moveUnit(_ unit: UnitModel, to destination: GridCoord, apCost: Int, completion: @escaping () -> Void) {
         guard let node = unitNodes[unit.id] else { return }
@@ -1425,8 +1480,12 @@ final class GameScene: SKScene {
             guard let self = self else { return }
             
             var rawDamage = attacker.attackDamage
-            if self.shadowBlinkEmpowerIDs.remove(attacker.id) != nil {
+            let hadBlinkEmpower = self.shadowBlinkEmpowerIDs.remove(attacker.id) != nil
+            if hadBlinkEmpower {
                 rawDamage += 12
+            }
+            if target.shockTurns > 0 {
+                rawDamage = Int(Double(rawDamage) * 1.20)
             }
             if attacker.unitClass == .shadowblade && attacker.hasUnlockedPassive && target.currentHP < (target.maxHP / 2) {
                 rawDamage = Int(Double(rawDamage) * 1.25)
@@ -1449,6 +1508,16 @@ final class GameScene: SKScene {
             self.showFloatingText(dmgLabel, color: SKColor(red: 1.0, green: 0.85, blue: 0.2, alpha: 1.0), at: targetPos, isCrit: flanked)
             self.shakeScreen(intensity: flanked ? 8 : 5)
             
+            if !target.isAlive {
+                self.handleUnitDefeated(target, killer: attacker)
+            } else if attacker.team == .player {
+                if attacker.unitClass == .arcanist {
+                    self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
+                } else if attacker.unitClass == .shadowblade && hadBlinkEmpower {
+                    self.applyElementalEffect(to: target, element: .poison, sourceHero: attacker)
+                }
+            }
+            
             if target.unitClass == .vanguard && target.hasUnlockedPassive && target.isAlive && attacker.isAlive && !isRanged {
                 attacker.currentHP = max(0, attacker.currentHP - 12)
                 attackerNode.updateStatsDisplay()
@@ -1456,10 +1525,6 @@ final class GameScene: SKScene {
                 if !attacker.isAlive {
                     self.handleUnitDefeated(attacker)
                 }
-            }
-            
-            if !target.isAlive {
-                self.handleUnitDefeated(target, killer: attacker)
             }
             
             self.isAnimating = false
@@ -1688,6 +1753,8 @@ final class GameScene: SKScene {
         
         if !primaryTarget.isAlive {
             handleUnitDefeated(primaryTarget, killer: caster)
+        } else {
+            applyElementalEffect(to: primaryTarget, element: .shock, sourceHero: caster)
         }
         
         if let secondary = units.first(where: { $0.isAlive && $0.team == .enemy && $0.id != primaryTarget.id && $0.coord.manhattanDistance(to: primaryTarget.coord) <= 3 }),
@@ -1701,6 +1768,8 @@ final class GameScene: SKScene {
             showFloatingText("-\(arcDmg) ARC!", color: .cyan, at: secNode.position)
             if !secondary.isAlive {
                 handleUnitDefeated(secondary, killer: caster)
+            } else {
+                applyElementalEffect(to: secondary, element: .shock, sourceHero: caster)
             }
         }
         
@@ -1739,7 +1808,7 @@ final class GameScene: SKScene {
             guard let self = self else { return }
             self.spawnImpactParticles(at: destPos, color: emerald)
             self.spawnShockwaveRing(at: destPos, color: emerald)
-            self.showFloatingText("BLINK! +12 NEXT ATK", color: emerald, at: destPos, isCrit: true)
+            self.showFloatingText("BLINK! +12 & POISON", color: emerald, at: destPos, isCrit: true)
             self.triggerTileEffect(at: destination, for: rogue)
             self.finishPlayerSkill(attacker: rogue)
         }
@@ -1775,6 +1844,8 @@ final class GameScene: SKScene {
             }
             if !enemy.isAlive {
                 handleUnitDefeated(enemy, killer: rogue)
+            } else {
+                applyElementalEffect(to: enemy, element: .poison, sourceHero: rogue)
             }
         }
         
@@ -1794,13 +1865,28 @@ final class GameScene: SKScene {
         }
     }
     
-    // MARK: - Enemy Turn & Boss Telegraphed Slam
+    // MARK: - Enemy Turn, Elemental DoT & Boss Telegraphed Slam
     private func executeEnemyTurn() {
         lastMoveSnapshot = nil
         clearSelection()
         currentPhase = .enemyTurn
         
-        // 1. Jika ada Boss Telegraph dari giliran lalu, ledakkan sekarang!
+        // 1. Proses DoT Racun (Poison) pada musuh
+        for enemy in units where enemy.team == .enemy && enemy.isAlive && enemy.poisonTurns > 0 {
+            enemy.poisonTurns -= 1
+            enemy.currentHP = max(0, enemy.currentHP - 12)
+            if let eNode = unitNodes[enemy.id] {
+                eNode.updateStatsDisplay()
+                eNode.playHitFlash()
+                showFloatingText("☠ -12 POISON", color: SKColor(red: 0.18, green: 0.95, blue: 0.62, alpha: 1.0), at: eNode.position)
+            }
+            if !enemy.isAlive {
+                handleUnitDefeated(enemy)
+            }
+        }
+        if checkWinOrLoseCondition() { return }
+        
+        // 2. Jika ada Boss Telegraph dari giliran lalu, ledakkan sekarang!
         if !bossTelegraphCoords.isEmpty {
             SoundEngine.shared.play(.trapDamage)
             shakeScreen(intensity: 10)
@@ -1826,7 +1912,14 @@ final class GameScene: SKScene {
         
         let aliveEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         for enemy in aliveEnemies {
-            enemy.currentAP = enemy.unitClass == .shadowAssassin ? 4 : 3
+            let baseAP = enemy.unitClass == .shadowAssassin ? 4 : 3
+            if enemy.shockTurns > 0 {
+                enemy.shockTurns -= 1
+                enemy.currentAP = max(1, baseAP - 1)
+                unitNodes[enemy.id]?.updateStatsDisplay()
+            } else {
+                enemy.currentAP = baseAP
+            }
         }
         
         processNextEnemy(index: 0, enemies: aliveEnemies)
@@ -1836,7 +1929,6 @@ final class GameScene: SKScene {
         if checkWinOrLoseCondition() { return }
         
         guard index < enemies.count else {
-            // Jika Overlord Golem hidup di Lantai 5, tandai zona bahaya baru untuk giliran berikutnya!
             if let boss = units.first(where: { $0.isAlive && $0.unitClass == .golemBoss }) {
                 var dangerSet: Set<GridCoord> = []
                 for hero in units where hero.isAlive && hero.team == .player {

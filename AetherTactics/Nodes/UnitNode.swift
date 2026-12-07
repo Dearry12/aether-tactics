@@ -11,6 +11,7 @@ final class UnitNode: SKNode {
     private let hpBarFill: SKShapeNode
     private let hpText: SKLabelNode
     private let threatBadge: SKLabelNode
+    private let statusBadge: SKLabelNode
     private var apDots: [SKShapeNode] = []
     private let barWidth: CGFloat
     
@@ -27,6 +28,7 @@ final class UnitNode: SKNode {
         self.hpBarFill = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5.5), cornerRadius: 2.5)
         self.hpText = SKLabelNode(fontNamed: "AvenirNext-Bold")
         self.threatBadge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        self.statusBadge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         
         super.init()
         setupVisuals(radius: radius)
@@ -86,6 +88,12 @@ final class UnitNode: SKNode {
         hpText.position = CGPoint(x: 0, y: barY - 11)
         hpText.zPosition = 4
         addChild(hpText)
+        
+        statusBadge.fontSize = 9.2
+        statusBadge.position = CGPoint(x: 0, y: radius + 6)
+        statusBadge.zPosition = 6
+        statusBadge.isHidden = true
+        addChild(statusBadge)
         
         if model.team == .player {
             let dotSpacing: CGFloat = 7.5
@@ -153,7 +161,6 @@ final class UnitNode: SKNode {
             emblemShape.path = CGPath(ellipseIn: CGRect(x: -r * 0.30, y: -r * 0.30, width: r * 0.60, height: r * 0.60), transform: nil)
             
         case .shadowblade:
-            // Siluet Sabit Kembar / Twin Crescent Blades
             let blade = CGMutablePath()
             blade.move(to: CGPoint(x: 0, y: r * 1.05))
             blade.addLine(to: CGPoint(x: r * 0.98, y: r * 0.10))
@@ -310,6 +317,17 @@ final class UnitNode: SKNode {
             hpText.text = "Lv\(model.level) • \(model.currentHP)/\(model.maxHP)"
         } else {
             hpText.text = "\(model.currentHP)/\(model.maxHP)"
+            if model.shockTurns > 0 {
+                statusBadge.isHidden = false
+                statusBadge.text = "⚡SHOCK"
+                statusBadge.fontColor = SKColor(red: 0.78, green: 0.48, blue: 1.0, alpha: 1.0)
+            } else if model.poisonTurns > 0 {
+                statusBadge.isHidden = false
+                statusBadge.text = "☠POISON"
+                statusBadge.fontColor = SKColor(red: 0.18, green: 0.95, blue: 0.62, alpha: 1.0)
+            } else {
+                statusBadge.isHidden = true
+            }
         }
         
         for (index, dot) in apDots.enumerated() {

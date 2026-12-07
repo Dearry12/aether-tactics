@@ -57,6 +57,10 @@ final class UnitModel: Identifiable {
     var hasUnlockedSkill2: Bool = false
     var hasUnlockedPassive: Bool = false
     
+    // Elemental Status Effects (Tahap 3)
+    var shockTurns: Int = 0
+    var poisonTurns: Int = 0
+    
     var isAlive: Bool { currentHP > 0 }
     var xpThreshold: Int { level * 100 }
     
@@ -95,6 +99,8 @@ final class UnitModel: Identifiable {
     
     func resetFloorAP(bonusAP: Int = 0) {
         currentAP = min(maxAP, turnAPGain + bonusAP)
+        shockTurns = 0
+        poisonTurns = 0
     }
     
     func gainXP(_ amount: Int) {
@@ -123,17 +129,17 @@ final class UnitModel: Identifiable {
     func skillDescription(slot: ActiveSkillSlot) -> String {
         switch (unitClass, slot) {
         case (.vanguard, .skill1):
-            return "Shield Bash (2 AP): 25 DMG & knockback 1 tile (45 DMG if slammed into wall)."
+            return "Shield Bash (2 AP): 25 DMG & knockback 1 tile (45 DMG into wall + Shatter)."
         case (.vanguard, .skill2):
-            return "Iron Cleave (2 AP): Hits ALL adjacent enemies for \(attackDamage) DMG & heals +15 HP."
+            return "Iron Cleave (2 AP): Hits ALL adjacent foes for \(attackDamage) DMG & heals +15 HP."
         case (.arcanist, .skill1):
-            return "Aether Mend (2 AP): Restores +35 HP to an ally within 3 tiles."
+            return "Aether Mend (2 AP): Restores +35 HP to an ally. Basic attacks apply SHOCK!"
         case (.arcanist, .skill2):
-            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG lightning that arcs 25 DMG to a 2nd foe."
+            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG + SHOCK (Detonates Poison for Resonance!)."
         case (.shadowblade, .skill1):
-            return "Shadow Blink (2 AP): Teleport to an empty tile up to 3 spaces away & gain +12 next ATK."
+            return "Shadow Blink (2 AP): Teleport up to 3 tiles; next attack deals +12 DMG & POISON!"
         case (.shadowblade, .skill2):
-            return "Venom Fan (2 AP): Throws daggers hitting ALL enemies within 2 tiles for \(attackDamage - 6) DMG."
+            return "Venom Fan (2 AP): Range-2 AoE daggers + POISON (Detonates Shock for Resonance!)."
         default:
             return ""
         }
@@ -164,8 +170,8 @@ final class UnitModel: Identifiable {
     var skill2UnlockPreview: String {
         switch unitClass {
         case .vanguard: return "Unlock IRON CLEAVE (AoE Slash + Self Heal)"
-        case .arcanist: return "Unlock CHAIN BOLT (2-Target Lightning)"
-        case .shadowblade: return "Unlock VENOM FAN (Range-2 AoE Daggers)"
+        case .arcanist: return "Unlock CHAIN BOLT (2-Target Shock Lightning)"
+        case .shadowblade: return "Unlock VENOM FAN (Range-2 Poison Daggers)"
         default: return "Unlock Skill 2"
         }
     }
