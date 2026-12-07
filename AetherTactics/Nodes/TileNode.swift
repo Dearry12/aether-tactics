@@ -45,6 +45,8 @@ final class TileNode: SKShapeNode {
     }
     
     func setHighlight(_ state: HighlightState) {
+        featureBadge.removeAllActions()
+        featureBadge.setScale(1.0)
         featureBadge.isHidden = true
         costLabel.isHidden = true
         self.lineWidth = 2.0
@@ -68,7 +70,7 @@ final class TileNode: SKShapeNode {
             costLabel.isHidden = false
             
         case .movePreview(let cost):
-            self.fillColor = SKColor(red: 1.0, green: 0.80, blue: 0.15, alpha: 0.55)
+            self.fillColor = SKColor(red: 1.0, green: 0.80, blue: 0.15, alpha: 0.58)
             self.strokeColor = SKColor(red: 1.0, green: 0.90, blue: 0.30, alpha: 1.0)
             self.lineWidth = 3.0
             costLabel.text = "-\(cost) AP"
@@ -76,8 +78,8 @@ final class TileNode: SKShapeNode {
             costLabel.isHidden = false
             
         case .attackRange:
-            self.fillColor = SKColor(red: 0.90, green: 0.30, blue: 0.24, alpha: 0.50)
-            self.strokeColor = SKColor(red: 1.0, green: 0.40, blue: 0.35, alpha: 0.9)
+            self.fillColor = SKColor(red: 0.90, green: 0.30, blue: 0.24, alpha: 0.52)
+            self.strokeColor = SKColor(red: 1.0, green: 0.40, blue: 0.35, alpha: 0.95)
             
         case .skillRange:
             self.fillColor = SKColor(red: 0.68, green: 0.32, blue: 0.95, alpha: 0.55)
@@ -95,6 +97,7 @@ final class TileNode: SKShapeNode {
             featureBadge.strokeColor = .white
             featureBadge.lineWidth = 1.2
             featureBadge.isHidden = false
+            featureBadge.run(SKAction.repeatForever(SKAction.sequence([SKAction.scale(to: 1.15, duration: 0.6), SKAction.scale(to: 0.95, duration: 0.6)])))
             
         case .trap:
             self.fillColor = SKColor(red: 0.25, green: 0.11, blue: 0.12, alpha: 1.0)
@@ -118,6 +121,7 @@ final class TileNode: SKShapeNode {
             featureBadge.strokeColor = .white
             featureBadge.lineWidth = 1.2
             featureBadge.isHidden = false
+            featureBadge.run(SKAction.repeatForever(SKAction.sequence([SKAction.scale(to: 1.18, duration: 0.5), SKAction.scale(to: 0.92, duration: 0.5)])))
         }
     }
 }

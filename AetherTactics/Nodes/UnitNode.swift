@@ -2,7 +2,10 @@ import SpriteKit
 
 final class UnitNode: SKNode {
     let model: UnitModel
+    private let bodyContainer = SKNode()
+    private let selectionRing: SKShapeNode
     private let bodyShape: SKShapeNode
+    private let innerCore: SKShapeNode
     private let labelNode: SKLabelNode
     private let hpBarBg: SKShapeNode
     private let hpBarFill: SKShapeNode
@@ -16,7 +19,9 @@ final class UnitNode: SKNode {
         
         let radius = model.unitClass == .golemBoss ? tileSize * 0.35 : tileSize * 0.30
         self.barWidth = tileSize * 0.82
+        self.selectionRing = SKShapeNode(circleOfRadius: radius + 5.5)
         self.bodyShape = SKShapeNode(circleOfRadius: radius)
+        self.innerCore = SKShapeNode(circleOfRadius: radius * 0.68)
         self.labelNode = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         self.hpBarBg = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5), cornerRadius: 2.5)
         self.hpBarFill = SKShapeNode(rectOf: CGSize(width: barWidth, height: 5), cornerRadius: 2.5)
@@ -25,6 +30,7 @@ final class UnitNode: SKNode {
         
         super.init()
         setupVisuals(radius: radius)
+        startIdleAnimation()
     }
     
     required init?(coder aDecoder: NSCoder) {
@@ -32,15 +38,28 @@ final class UnitNode: SKNode {
     }
     
     private func setupVisuals(radius: CGFloat) {
+        // Cincin seleksi taktis berdenyut
+        selectionRing.fillColor = .clear
+        selectionRing.strokeColor = SKColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.95)
+        selectionRing.lineWidth = 2.0
+        selectionRing.isHidden = true
+        addChild(selectionRing)
+        
+        addChild(bodyContainer)
+        
         applyDefaultColor()
         bodyShape.lineWidth = model.unitClass == .golemBoss ? 3.5 : 2.5
-        addChild(bodyShape)
+        bodyContainer.addChild(bodyShape)
+        
+        innerCore.fillColor = SKColor(white: 1.0, alpha: 0.14)
+        innerCore.strokeColor = .clear
+        bodyContainer.addChild(innerCore)
         
         labelNode.text = String(model.name.prefix(1))
         labelNode.fontSize = radius * 0.95
         labelNode.fontColor = .white
         labelNode.verticalAlignmentMode = .center
-        addChild(labelNode)
+        bodyContainer.addChild(labelNode)
         
         let barY = -radius - 7
         hpBarBg.fillColor = SKColor(white: 0.15, alpha: 0.9)
@@ -78,10 +97,34 @@ final class UnitNode: SKNode {
             threatBadge.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
             threatBadge.position = CGPoint(x: radius + 4, y: radius - 2)
             threatBadge.isHidden = true
+            
+            let bounce = SKAction.sequence([
+                SKAction.moveBy(x: 0, y: 3, duration: 0.35),
+                SKAction.moveBy(x: 0, y: -3, duration: 0.35)
+            ])
+            threatBadge.run(SKAction.repeatForever(bounce))
             addChild(threatBadge)
         }
         
         updateStatsDisplay()
+    }
+    
+    private func startIdleAnimation() {
+        let breatheUp = SKAction.scale(to: 1.06, duration: 0.85)
+        breatheUp.timingMode = .easeInEaseOut
+        let breatheDown = SKAction.scale(to: 0.96, duration: 0.85)
+        breatheDown.timingMode = .easeInEaseOut
+        bodyContainer.run(SKAction.repeatForever(SKAction.sequence([breatheUp, breatheDown])))
+        
+        let ringPulse = SKAction.sequence([
+            SKAction.scale(to: 1.14, duration: 0.55),
+            SKAction.scale(to: 0.96, duration: 0.55)
+        ])
+        selectionRing.run(SKAction.repeatForever(ringPulse))
+    }
+    
+    func setSelectedVisual(_ selected: Bool) {
+        selectionRing.isHidden = !selected
     }
     
     private func applyDefaultColor() {
@@ -135,16 +178,17 @@ final class UnitNode: SKNode {
     
     func playHitFlash() {
         let flashWhite = SKAction.run { [weak self] in self?.bodyShape.fillColor = .white }
-        let wait = SKAction.wait(forDuration: 0.09)
+        let squash = SKAction.scaleX(to: 1.25, y: 0.78, duration: 0.06)
         let restore = SKAction.run { [weak self] in self?.applyDefaultColor() }
-        run(SKAction.sequence([flashWhite, wait, restore]))
+        let bounceBack = SKAction.scaleX(to: 1.0, y: 1.0, duration: 0.10)
+        bodyContainer.run(SKAction.sequence([flashWhite, squash, restore, bounceBack]))
     }
     
     func playHealPulse() {
-        let scaleUp = SKAction.scale(to: 1.18, duration: 0.12)
-        let scaleDown = SKAction.scale(to: 1.0, duration: 0.15)
+        let scaleUp = SKAction.scale(to: 1.24, duration: 0.14)
+        let scaleDown = SKAction.scale(to: 1.0, duration: 0.16)
         bodyShape.strokeColor = SKColor(red: 0.2, green: 0.95, blue: 0.5, alpha: 1.0)
-        run(SKAction.sequence([scaleUp, scaleDown])) { [weak self] in
+        bodyContainer.run(SKAction.sequence([scaleUp, scaleDown])) { [weak self] in
             self?.applyDefaultColor()
         }
     }
