@@ -4,6 +4,11 @@ final class MainMenuScene: SKScene {
     private let bgGridLayer = SKNode()
     private let particleLayer = SKNode()
     private let howToPlayOverlay = SKNode()
+    private let modalContentContainer = SKNode()
+    
+    private var activeGuideTab: Int = 0 // 0 = Tactics, 1 = Bestiary & Tiles
+    private let tabTacticsBtn = SKShapeNode(rectOf: CGSize(width: 118, height: 28), cornerRadius: 7)
+    private let tabBestiaryBtn = SKShapeNode(rectOf: CGSize(width: 118, height: 28), cornerRadius: 7)
     
     override func didMove(to view: SKView) {
         backgroundColor = SKColor(red: 0.04, green: 0.05, blue: 0.08, alpha: 1.0)
@@ -51,7 +56,6 @@ final class MainMenuScene: SKScene {
             }
         }
         
-        // Spawn partikel cahaya Aether melayang ke atas secara berkala
         let spawnMote = SKAction.run { [weak self] in
             self?.spawnFloatingMote()
         }
@@ -84,8 +88,7 @@ final class MainMenuScene: SKScene {
         let centerX = size.width / 2
         let topY = size.height * 0.77
         
-        // Cincin orbit luar berputar
-        let outerRing = SKShapeNode(circleOfRadius: 38)
+        let outerRing = SKShapeNode(circleOfRadius: 40)
         outerRing.fillColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.08)
         outerRing.strokeColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.65)
         outerRing.lineWidth = 1.8
@@ -93,7 +96,12 @@ final class MainMenuScene: SKScene {
         outerRing.zPosition = 5
         addChild(outerRing)
         
-        // Kristal berlian di tengah emblem
+        let innerRing = SKShapeNode(circleOfRadius: 31)
+        innerRing.fillColor = .clear
+        innerRing.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.45)
+        innerRing.lineWidth = 1.2
+        outerRing.addChild(innerRing)
+        
         let diamondPath = CGMutablePath()
         diamondPath.move(to: CGPoint(x: 0, y: 22))
         diamondPath.addLine(to: CGPoint(x: 16, y: 0))
@@ -102,7 +110,7 @@ final class MainMenuScene: SKScene {
         diamondPath.closeSubpath()
         
         let diamond = SKShapeNode(path: diamondPath)
-        diamond.fillColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.9)
+        diamond.fillColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.92)
         diamond.strokeColor = .white
         diamond.lineWidth = 1.8
         diamond.glowWidth = 3.0
@@ -114,7 +122,6 @@ final class MainMenuScene: SKScene {
         ])
         outerRing.run(SKAction.repeatForever(floatAnim))
         
-        // Judul Game
         let titleLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         titleLabel.text = "AETHER TACTICS"
         titleLabel.fontSize = 31
@@ -123,7 +130,6 @@ final class MainMenuScene: SKScene {
         titleLabel.zPosition = 5
         addChild(titleLabel)
         
-        // Garis aksen pemisah
         let accentLine = SKShapeNode(rectOf: CGSize(width: 170, height: 2.5), cornerRadius: 1.25)
         accentLine.fillColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.9)
         accentLine.strokeColor = .clear
@@ -131,7 +137,6 @@ final class MainMenuScene: SKScene {
         accentLine.zPosition = 5
         addChild(accentLine)
         
-        // Subjudul
         let subLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
         subLabel.text = "5-FLOOR PROCEDURAL TACTICAL RPG"
         subLabel.fontSize = 11.5
@@ -141,12 +146,12 @@ final class MainMenuScene: SKScene {
         addChild(subLabel)
     }
     
-    // MARK: - 3. Kartu Roster Party (Vanguard & Arcanist)
+    // MARK: - 3. Kartu Roster Party (Siluet Vektor Vanguard & Arcanist)
     private func setupHeroRosterCard() {
         let centerX = size.width / 2
         let cardY = size.height * 0.50
         let cardW = size.width - 48
-        let cardH: CGFloat = 156
+        let cardH: CGFloat = 162
         
         let card = SKShapeNode(rectOf: CGSize(width: cardW, height: cardH), cornerRadius: 16)
         card.fillColor = SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 0.94)
@@ -163,72 +168,124 @@ final class MainMenuScene: SKScene {
         header.position = CGPoint(x: 0, y: cardH / 2 - 22)
         card.addChild(header)
         
-        // Kolom Kiri: Vanguard
+        // Kolom Kiri: Vanguard (Perisai Segi Enam)
         let vNode = createHeroBadge(
-            initial: "V",
+            isVanguard: true,
             name: "VANGUARD",
-            role: "Melee Tank • Knockback & AoE",
-            color: SKColor(red: 0.0, green: 0.72, blue: 0.98, alpha: 1.0)
+            stats: "HP 130 • ATK 30 • RNG 1",
+            role: "Shield Bash & Iron Cleave"
         )
-        vNode.position = CGPoint(x: -cardW * 0.24, y: -10)
+        vNode.position = CGPoint(x: -cardW * 0.24, y: -12)
         card.addChild(vNode)
         
         // Divider vertikal tipis
-        let divider = SKShapeNode(rectOf: CGSize(width: 1.2, height: 88))
+        let divider = SKShapeNode(rectOf: CGSize(width: 1.2, height: 94))
         divider.fillColor = SKColor(white: 1.0, alpha: 0.14)
         divider.strokeColor = .clear
         divider.position = CGPoint(x: 0, y: -12)
         card.addChild(divider)
         
-        // Kolom Kanan: Arcanist
+        // Kolom Kanan: Arcanist (Bintang Sihir 8-Sudut)
         let aNode = createHeroBadge(
-            initial: "A",
+            isVanguard: false,
             name: "ARCANIST",
-            role: "Ranged Mage • Heal & Chain Bolt",
-            color: SKColor(red: 0.56, green: 0.34, blue: 0.98, alpha: 1.0)
+            stats: "HP 85 • ATK 35 • RNG 3",
+            role: "Aether Mend & Chain Bolt"
         )
-        aNode.position = CGPoint(x: cardW * 0.24, y: -10)
+        aNode.position = CGPoint(x: cardW * 0.24, y: -12)
         card.addChild(aNode)
     }
     
-    private func createHeroBadge(initial: String, name: String, role: String, color: SKColor) -> SKNode {
+    private func createHeroBadge(isVanguard: Bool, name: String, stats: String, role: String) -> SKNode {
         let container = SKNode()
+        let r: CGFloat = 21.0
         
-        let avatar = SKShapeNode(circleOfRadius: 21)
-        avatar.fillColor = color
-        avatar.strokeColor = .white
-        avatar.lineWidth = 2.0
-        avatar.position = CGPoint(x: 0, y: 22)
-        container.addChild(avatar)
+        // Shadow bawah avatar
+        let shadow = SKShapeNode(ellipseOf: CGSize(width: r * 1.8, height: r * 0.7))
+        shadow.fillColor = SKColor(white: 0.0, alpha: 0.45)
+        shadow.strokeColor = .clear
+        shadow.position = CGPoint(x: 0, y: 22 - r * 0.85)
+        container.addChild(shadow)
         
-        let letter = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        letter.text = initial
-        letter.fontSize = 18
-        letter.fontColor = .white
-        letter.verticalAlignmentMode = .center
-        avatar.addChild(letter)
+        let avatarHolder = SKNode()
+        avatarHolder.position = CGPoint(x: 0, y: 24)
+        container.addChild(avatarHolder)
+        
+        let body = SKShapeNode()
+        let emblem = SKShapeNode()
+        
+        if isVanguard {
+            let shield = CGMutablePath()
+            shield.move(to: CGPoint(x: 0, y: r))
+            shield.addLine(to: CGPoint(x: r * 0.92, y: r * 0.55))
+            shield.addLine(to: CGPoint(x: r * 0.82, y: -r * 0.35))
+            shield.addLine(to: CGPoint(x: 0, y: -r))
+            shield.addLine(to: CGPoint(x: -r * 0.82, y: -r * 0.35))
+            shield.addLine(to: CGPoint(x: -r * 0.92, y: r * 0.55))
+            shield.closeSubpath()
+            body.path = shield
+            body.fillColor = SKColor(red: 0.0, green: 0.68, blue: 0.95, alpha: 1.0)
+            body.strokeColor = .white
+            body.lineWidth = 2.0
+            
+            let chevron = CGMutablePath()
+            chevron.move(to: CGPoint(x: -r * 0.42, y: r * 0.15))
+            chevron.addLine(to: CGPoint(x: 0, y: -r * 0.28))
+            chevron.addLine(to: CGPoint(x: r * 0.42, y: r * 0.15))
+            chevron.addLine(to: CGPoint(x: 0, y: r * 0.42))
+            chevron.closeSubpath()
+            emblem.path = chevron
+            emblem.fillColor = SKColor(red: 0.82, green: 0.96, blue: 1.0, alpha: 0.95)
+            emblem.strokeColor = .clear
+        } else {
+            let star = CGMutablePath()
+            let points = 8
+            for i in 0..<(points * 2) {
+                let angle = CGFloat(i) * .pi / CGFloat(points) - (.pi / 2)
+                let dist = (i % 2 == 0) ? r * 1.05 : r * 0.56
+                let pt = CGPoint(x: cos(angle) * dist, y: sin(angle) * dist)
+                if i == 0 { star.move(to: pt) } else { star.addLine(to: pt) }
+            }
+            star.closeSubpath()
+            body.path = star
+            body.fillColor = SKColor(red: 0.54, green: 0.30, blue: 0.96, alpha: 1.0)
+            body.strokeColor = .white
+            body.lineWidth = 2.0
+            
+            emblem.path = CGPath(ellipseIn: CGRect(x: -r * 0.30, y: -r * 0.30, width: r * 0.60, height: r * 0.60), transform: nil)
+            emblem.fillColor = SKColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 1.0)
+            emblem.strokeColor = .white
+            emblem.lineWidth = 1.4
+        }
+        
+        avatarHolder.addChild(body)
+        avatarHolder.addChild(emblem)
         
         let pulse = SKAction.sequence([
             SKAction.scale(to: 1.08, duration: 0.9),
             SKAction.scale(to: 0.96, duration: 0.9)
         ])
-        avatar.run(SKAction.repeatForever(pulse))
+        avatarHolder.run(SKAction.repeatForever(pulse))
         
         let nameLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         nameLbl.text = name
         nameLbl.fontSize = 12.5
         nameLbl.fontColor = .white
-        nameLbl.position = CGPoint(x: 0, y: -14)
+        nameLbl.position = CGPoint(x: 0, y: -12)
         container.addChild(nameLbl)
+        
+        let statLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        statLbl.text = stats
+        statLbl.fontSize = 9.0
+        statLbl.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.95)
+        statLbl.position = CGPoint(x: 0, y: -25)
+        container.addChild(statLbl)
         
         let roleLbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
         roleLbl.text = role
-        roleLbl.fontSize = 9.8
+        roleLbl.fontSize = 9.5
         roleLbl.fontColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.95)
-        roleLbl.numberOfLines = 2
-        roleLbl.preferredMaxLayoutWidth = 125
-        roleLbl.verticalAlignmentMode = .top
-        roleLbl.position = CGPoint(x: 0, y: -22)
+        roleLbl.position = CGPoint(x: 0, y: -38)
         container.addChild(roleLbl)
         
         return container
@@ -237,10 +294,9 @@ final class MainMenuScene: SKScene {
     // MARK: - 4. Tombol Aksi Utama
     private func setupMenuButtons() {
         let centerX = size.width / 2
-        let startY = size.height * 0.28
+        let startY = size.height * 0.27
         let btnWidth = size.width - 64
         
-        // Tombol Utama: ENTER DUNGEON
         let playBtn = SKShapeNode(rectOf: CGSize(width: btnWidth, height: 54), cornerRadius: 14)
         playBtn.fillColor = SKColor(red: 0.0, green: 0.72, blue: 0.96, alpha: 1.0)
         playBtn.strokeColor = .white
@@ -264,7 +320,6 @@ final class MainMenuScene: SKScene {
         ])
         playBtn.run(SKAction.repeatForever(btnPulse))
         
-        // Tombol Kedua: HOW TO PLAY
         let guideBtn = SKShapeNode(rectOf: CGSize(width: btnWidth, height: 46), cornerRadius: 12)
         guideBtn.fillColor = SKColor(red: 0.12, green: 0.15, blue: 0.24, alpha: 0.95)
         guideBtn.strokeColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.65)
@@ -274,7 +329,7 @@ final class MainMenuScene: SKScene {
         guideBtn.name = "howToPlayBtn"
         
         let guideLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
-        guideLabel.text = "TACTICAL FIELD GUIDE"
+        guideLabel.text = "FIELD GUIDE & BESTIARY"
         guideLabel.fontSize = 13.5
         guideLabel.fontColor = SKColor(white: 0.92, alpha: 1.0)
         guideLabel.verticalAlignmentMode = .center
@@ -282,9 +337,8 @@ final class MainMenuScene: SKScene {
         guideBtn.addChild(guideLabel)
         addChild(guideBtn)
         
-        // Footer Credit
         let footerLabel = SKLabelNode(fontNamed: "AvenirNext-Medium")
-        footerLabel.text = "Built with Swift & SpriteKit • No External Assets"
+        footerLabel.text = "Swift & SpriteKit • Procedural Tactical Engine"
         footerLabel.fontSize = 10.5
         footerLabel.fontColor = SKColor(white: 0.45, alpha: 1.0)
         footerLabel.position = CGPoint(x: centerX, y: 28)
@@ -292,19 +346,19 @@ final class MainMenuScene: SKScene {
         addChild(footerLabel)
     }
     
-    // MARK: - 5. Modal Panduan Taktik (How To Play)
+    // MARK: - 5. Modal Field Guide & Enemy Bestiary
     private func setupHowToPlayOverlay() {
         howToPlayOverlay.zPosition = 50
         howToPlayOverlay.isHidden = true
         
         let dim = SKShapeNode(rectOf: size)
-        dim.fillColor = SKColor(white: 0.0, alpha: 0.85)
+        dim.fillColor = SKColor(white: 0.0, alpha: 0.86)
         dim.strokeColor = .clear
         dim.position = CGPoint(x: size.width / 2, y: size.height / 2)
         howToPlayOverlay.addChild(dim)
         
         let modalW = size.width - 44
-        let modalH: CGFloat = 390
+        let modalH: CGFloat = 420
         let modal = SKShapeNode(rectOf: CGSize(width: modalW, height: modalH), cornerRadius: 16)
         modal.fillColor = SKColor(red: 0.09, green: 0.11, blue: 0.18, alpha: 1.0)
         modal.strokeColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.9)
@@ -313,48 +367,26 @@ final class MainMenuScene: SKScene {
         howToPlayOverlay.addChild(modal)
         
         let title = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-        title.text = "TACTICAL FIELD GUIDE"
+        title.text = "TACTICAL CODEX"
         title.fontSize = 17
         title.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1.0)
-        title.position = CGPoint(x: 0, y: modalH / 2 - 36)
+        title.position = CGPoint(x: 0, y: modalH / 2 - 34)
         modal.addChild(title)
         
-        let tips: [(String, String)] = [
-            ("1. AP BANKING (+3 AP / TURN, MAX 5)", "Unused AP carries over! Save up to 5 AP for devastating move + skill combos."),
-            ("2. TWO-STEP MOVEMENT", "Tap a green tile once to preview AP cost & path; tap again to confirm movement."),
-            ("3. FLANKING CRIT (+35% DMG)", "Sandwich an enemy between Vanguard and Arcanist to trigger critical strikes."),
-            ("4. DUNGEON TILES & LEVEL UP", "Step on Blue Shrines (+25 HP & +2 AP) or Gold Chests. Defeat foes to unlock Skill 2!")
-        ]
+        // Tab Switcher: TACTICS vs BESTIARY
+        setupModalTab(tabTacticsBtn, text: "COMBAT RULES", name: "tabTactics", xPos: -66, yPos: modalH / 2 - 66)
+        setupModalTab(tabBestiaryBtn, text: "FOES & TILES", name: "tabBestiary", xPos: 66, yPos: modalH / 2 - 66)
+        modal.addChild(tabTacticsBtn)
+        modal.addChild(tabBestiaryBtn)
         
-        var yOffset = modalH / 2 - 76
-        for (head, desc) in tips {
-            let hLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
-            hLbl.text = head
-            hLbl.fontSize = 11.5
-            hLbl.fontColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)
-            hLbl.horizontalAlignmentMode = .left
-            hLbl.position = CGPoint(x: -modalW / 2 + 20, y: yOffset)
-            modal.addChild(hLbl)
-            
-            let dLbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
-            dLbl.text = desc
-            dLbl.fontSize = 10.5
-            dLbl.fontColor = SKColor(white: 0.85, alpha: 1.0)
-            dLbl.horizontalAlignmentMode = .left
-            dLbl.verticalAlignmentMode = .top
-            dLbl.numberOfLines = 2
-            dLbl.preferredMaxLayoutWidth = modalW - 40
-            dLbl.position = CGPoint(x: -modalW / 2 + 20, y: yOffset - 8)
-            modal.addChild(dLbl)
-            
-            yOffset -= 64
-        }
+        modal.addChild(modalContentContainer)
+        refreshModalContent(modalW: modalW, modalH: modalH)
         
         let closeBtn = SKShapeNode(rectOf: CGSize(width: 180, height: 42), cornerRadius: 10)
         closeBtn.fillColor = SKColor(red: 0.0, green: 0.72, blue: 0.96, alpha: 1.0)
         closeBtn.strokeColor = .white
         closeBtn.lineWidth = 1.5
-        closeBtn.position = CGPoint(x: 0, y: -modalH / 2 + 38)
+        closeBtn.position = CGPoint(x: 0, y: -modalH / 2 + 36)
         closeBtn.name = "closeGuideBtn"
         
         let closeLbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
@@ -369,6 +401,75 @@ final class MainMenuScene: SKScene {
         addChild(howToPlayOverlay)
     }
     
+    private func setupModalTab(_ tab: SKShapeNode, text: String, name: String, xPos: CGFloat, yPos: CGFloat) {
+        tab.lineWidth = 1.4
+        tab.position = CGPoint(x: xPos, y: yPos)
+        tab.name = name
+        
+        let lbl = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        lbl.text = text
+        lbl.fontSize = 10.5
+        lbl.fontColor = .white
+        lbl.verticalAlignmentMode = .center
+        lbl.name = name
+        tab.addChild(lbl)
+    }
+    
+    private func refreshModalContent(modalW: CGFloat, modalH: CGFloat) {
+        modalContentContainer.removeAllChildren()
+        
+        tabTacticsBtn.fillColor = activeGuideTab == 0
+            ? SKColor(red: 0.0, green: 0.72, blue: 0.96, alpha: 1.0)
+            : SKColor(red: 0.14, green: 0.17, blue: 0.25, alpha: 1.0)
+        tabTacticsBtn.strokeColor = activeGuideTab == 0 ? .white : SKColor(white: 1.0, alpha: 0.25)
+        
+        tabBestiaryBtn.fillColor = activeGuideTab == 1
+            ? SKColor(red: 0.0, green: 0.72, blue: 0.96, alpha: 1.0)
+            : SKColor(red: 0.14, green: 0.17, blue: 0.25, alpha: 1.0)
+        tabBestiaryBtn.strokeColor = activeGuideTab == 1 ? .white : SKColor(white: 1.0, alpha: 0.25)
+        
+        let entries: [(String, String, SKColor)]
+        if activeGuideTab == 0 {
+            entries = [
+                ("1. AP BANKING (+3 AP / TURN, MAX 5)", "Unused AP carries over! Save up to 5 AP for devastating move + skill combos.", SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)),
+                ("2. TWO-STEP MOVEMENT", "Tap a green tile once to preview AP cost & path; tap again to confirm movement.", SKColor(red: 0.18, green: 0.85, blue: 0.45, alpha: 1.0)),
+                ("3. FLANKING CRIT (+35% DMG)", "Sandwich an enemy between Vanguard and Arcanist to trigger critical strikes.", SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1.0)),
+                ("4. XP & LEVEL-UP MASTERY", "Defeat enemies to level up between floors, unlocking Skill 2 & Passive traits.", SKColor(red: 0.78, green: 0.45, blue: 1.0, alpha: 1.0))
+            ]
+        } else {
+            entries = [
+                ("SKELETON & ASSASSIN", "Skeletons guard corridors (Rng 1). Pink Assassins have 4 AP and strike hard!", SKColor(red: 0.95, green: 0.30, blue: 0.45, alpha: 1.0)),
+                ("NECROMANCER & OVERLORD GOLEM", "Purple Necros cast bolts from Rng 3. Floor 5 Overlord Golem has 280 HP.", SKColor(red: 0.75, green: 0.45, blue: 1.0, alpha: 1.0)),
+                ("AETHER SHRINE & GOLD CHEST", "Blue Shrine restores +25 HP & +2 AP. Gold Chest grants permanent ATK/HP.", SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)),
+                ("STONE PILLARS & SPIKE TRAPS", "Pillars block movement (push foes into them!). Metal traps deal 15 DMG.", SKColor(red: 0.95, green: 0.55, blue: 0.25, alpha: 1.0))
+            ]
+        }
+        
+        var yOffset = modalH / 2 - 104
+        for (head, desc, color) in entries {
+            let hLbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+            hLbl.text = head
+            hLbl.fontSize = 11.2
+            hLbl.fontColor = color
+            hLbl.horizontalAlignmentMode = .left
+            hLbl.position = CGPoint(x: -modalW / 2 + 20, y: yOffset)
+            modalContentContainer.addChild(hLbl)
+            
+            let dLbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
+            dLbl.text = desc
+            dLbl.fontSize = 10.3
+            dLbl.fontColor = SKColor(white: 0.86, alpha: 1.0)
+            dLbl.horizontalAlignmentMode = .left
+            dLbl.verticalAlignmentMode = .top
+            dLbl.numberOfLines = 2
+            dLbl.preferredMaxLayoutWidth = modalW - 40
+            dLbl.position = CGPoint(x: -modalW / 2 + 20, y: yOffset - 8)
+            modalContentContainer.addChild(dLbl)
+            
+            yOffset -= 62
+        }
+    }
+    
     // MARK: - Touch Handling
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let touch = touches.first else { return }
@@ -376,7 +477,17 @@ final class MainMenuScene: SKScene {
         let tappedNodes = nodes(at: location)
         
         if !howToPlayOverlay.isHidden {
-            if tappedNodes.contains(where: { $0.name == "closeGuideBtn" }) {
+            let modalW = size.width - 44
+            let modalH: CGFloat = 420
+            if tappedNodes.contains(where: { $0.name == "tabTactics" }) {
+                SoundEngine.shared.play(.tap)
+                activeGuideTab = 0
+                refreshModalContent(modalW: modalW, modalH: modalH)
+            } else if tappedNodes.contains(where: { $0.name == "tabBestiary" }) {
+                SoundEngine.shared.play(.tap)
+                activeGuideTab = 1
+                refreshModalContent(modalW: modalW, modalH: modalH)
+            } else if tappedNodes.contains(where: { $0.name == "closeGuideBtn" }) {
                 SoundEngine.shared.play(.tap)
                 howToPlayOverlay.isHidden = true
             }
@@ -390,6 +501,8 @@ final class MainMenuScene: SKScene {
             view?.presentScene(gameScene, transition: SKTransition.push(with: .left, duration: 0.35))
         } else if tappedNodes.contains(where: { $0.name == "howToPlayBtn" }) {
             SoundEngine.shared.play(.tap)
+            activeGuideTab = 0
+            refreshModalContent(modalW: size.width - 44, modalH: 420)
             howToPlayOverlay.isHidden = false
         }
     }
