@@ -8,6 +8,7 @@ final class TileNode: SKShapeNode {
         case selected
         case movementRange
         case attackRange
+        case obstacle
     }
     
     init(coord: GridCoord, size: CGFloat) {
@@ -28,7 +29,6 @@ final class TileNode: SKShapeNode {
     func setHighlight(_ state: HighlightState) {
         switch state {
         case .normal:
-            // Pola papan catur halus agar posisi petak mudah dibaca
             let isEven = (coord.x + coord.y) % 2 == 0
             self.fillColor = isEven ? SKColor(red: 0.10, green: 0.12, blue: 0.18, alpha: 1.0)
                                     : SKColor(red: 0.14, green: 0.17, blue: 0.24, alpha: 1.0)
@@ -38,6 +38,9 @@ final class TileNode: SKShapeNode {
             self.fillColor = SKColor(red: 0.18, green: 0.80, blue: 0.44, alpha: 0.45)
         case .attackRange:
             self.fillColor = SKColor(red: 0.90, green: 0.30, blue: 0.24, alpha: 0.45)
+        case .obstacle:
+            self.fillColor = SKColor(red: 0.28, green: 0.30, blue: 0.36, alpha: 1.0)
+            self.strokeColor = SKColor(white: 0.5, alpha: 0.4)
         }
     }
 }
