@@ -13,6 +13,7 @@ final class TileNode: SKShapeNode {
         case movePreview(cost: Int)
         case attackRange
         case skillRange
+        case enemyThreat
         case obstacle
         case chest
         case trap
@@ -86,14 +87,16 @@ final class TileNode: SKShapeNode {
             self.fillColor = SKColor(red: 0.68, green: 0.32, blue: 0.95, alpha: 0.55)
             self.strokeColor = SKColor(red: 0.80, green: 0.50, blue: 1.0, alpha: 0.95)
             
+        case .enemyThreat:
+            self.fillColor = SKColor(red: 0.95, green: 0.22, blue: 0.32, alpha: 0.28)
+            self.strokeColor = SKColor(red: 1.0, green: 0.38, blue: 0.45, alpha: 0.75)
+            
         case .obstacle:
-            // Pilar Batu 3D Berlapis dengan Retakan
             self.fillColor = SKColor(red: 0.18, green: 0.20, blue: 0.25, alpha: 1.0)
             self.strokeColor = SKColor(white: 0.45, alpha: 0.5)
             buildStonePillarGraphic()
             
         case .chest:
-            // Peti Harta Mahoni dengan Bingkai & Kunci Emas
             self.fillColor = SKColor(red: 0.22, green: 0.18, blue: 0.10, alpha: 1.0)
             self.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 0.9)
             buildTreasureChestGraphic()
@@ -103,13 +106,11 @@ final class TileNode: SKShapeNode {
             ])))
             
         case .trap:
-            // Pelat Jebakan Besi dengan 4 Mata Duri Tajam
             self.fillColor = SKColor(red: 0.22, green: 0.10, blue: 0.12, alpha: 1.0)
             self.strokeColor = SKColor(red: 0.95, green: 0.40, blue: 0.20, alpha: 0.75)
             buildSpikeTrapGraphic()
             
         case .shrine:
-            // Altar Rune & Kristal Aether Melayang
             self.fillColor = SKColor(red: 0.07, green: 0.20, blue: 0.28, alpha: 1.0)
             self.strokeColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.95)
             buildAetherShrineGraphic()
@@ -120,12 +121,10 @@ final class TileNode: SKShapeNode {
         }
     }
     
-    // MARK: - Procedural Tile Props
     private func buildStonePillarGraphic() {
         let w = tileSize * 0.74
         let h = tileSize * 0.74
         
-        // Sisi bawah pilar (efek ketinggian 3D)
         let baseBlock = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 5)
         baseBlock.fillColor = SKColor(red: 0.24, green: 0.27, blue: 0.34, alpha: 1.0)
         baseBlock.strokeColor = SKColor(red: 0.42, green: 0.46, blue: 0.55, alpha: 0.8)
@@ -133,7 +132,6 @@ final class TileNode: SKShapeNode {
         baseBlock.position = CGPoint(x: 0, y: -1.5)
         featureLayer.addChild(baseBlock)
         
-        // Permukaan atas pilar
         let topCap = SKShapeNode(rectOf: CGSize(width: w * 0.76, height: h * 0.76), cornerRadius: 4)
         topCap.fillColor = SKColor(red: 0.34, green: 0.38, blue: 0.46, alpha: 1.0)
         topCap.strokeColor = SKColor(white: 0.75, alpha: 0.45)
@@ -141,7 +139,6 @@ final class TileNode: SKShapeNode {
         topCap.position = CGPoint(x: 0, y: 2.0)
         featureLayer.addChild(topCap)
         
-        // Garis retakan batu
         let crack = CGMutablePath()
         crack.move(to: CGPoint(x: -w * 0.22, y: h * 0.18))
         crack.addLine(to: CGPoint(x: 0, y: 0))
@@ -156,21 +153,18 @@ final class TileNode: SKShapeNode {
         let w = tileSize * 0.56
         let h = tileSize * 0.44
         
-        // Badan peti kayu mahoni
         let box = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 3)
         box.fillColor = SKColor(red: 0.58, green: 0.30, blue: 0.12, alpha: 1.0)
         box.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
         box.lineWidth = 2.0
         featureLayer.addChild(box)
         
-        // Sabuk tutup peti
         let lidLine = SKShapeNode(rectOf: CGSize(width: w, height: 2.2))
         lidLine.fillColor = SKColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
         lidLine.strokeColor = .clear
         lidLine.position = CGPoint(x: 0, y: 2)
         box.addChild(lidLine)
         
-        // Gembok emas di tengah
         let lock = SKShapeNode(rectOf: CGSize(width: 5.5, height: 6.5), cornerRadius: 1.5)
         lock.fillColor = .white
         lock.strokeColor = SKColor(red: 1.0, green: 0.75, blue: 0.10, alpha: 1.0)
@@ -186,7 +180,6 @@ final class TileNode: SKShapeNode {
         plate.lineWidth = 1.2
         featureLayer.addChild(plate)
         
-        // 4 mata duri logam
         let offsets: [CGPoint] = [
             CGPoint(x: -7, y: 7), CGPoint(x: 7, y: 7),
             CGPoint(x: -7, y: -7), CGPoint(x: 7, y: -7)

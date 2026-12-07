@@ -149,9 +149,9 @@ final class MainMenuScene: SKScene {
     // MARK: - 3. Kartu Roster Party (Siluet Vektor Vanguard & Arcanist)
     private func setupHeroRosterCard() {
         let centerX = size.width / 2
-        let cardY = size.height * 0.50
+        let cardY = size.height * 0.51
         let cardW = size.width - 48
-        let cardH: CGFloat = 162
+        let cardH: CGFloat = 158
         
         let card = SKShapeNode(rectOf: CGSize(width: cardW, height: cardH), cornerRadius: 16)
         card.fillColor = SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 0.94)
@@ -168,7 +168,6 @@ final class MainMenuScene: SKScene {
         header.position = CGPoint(x: 0, y: cardH / 2 - 22)
         card.addChild(header)
         
-        // Kolom Kiri: Vanguard (Perisai Segi Enam)
         let vNode = createHeroBadge(
             isVanguard: true,
             name: "VANGUARD",
@@ -178,14 +177,12 @@ final class MainMenuScene: SKScene {
         vNode.position = CGPoint(x: -cardW * 0.24, y: -12)
         card.addChild(vNode)
         
-        // Divider vertikal tipis
         let divider = SKShapeNode(rectOf: CGSize(width: 1.2, height: 94))
         divider.fillColor = SKColor(white: 1.0, alpha: 0.14)
         divider.strokeColor = .clear
         divider.position = CGPoint(x: 0, y: -12)
         card.addChild(divider)
         
-        // Kolom Kanan: Arcanist (Bintang Sihir 8-Sudut)
         let aNode = createHeroBadge(
             isVanguard: false,
             name: "ARCANIST",
@@ -200,7 +197,6 @@ final class MainMenuScene: SKScene {
         let container = SKNode()
         let r: CGFloat = 21.0
         
-        // Shadow bawah avatar
         let shadow = SKShapeNode(ellipseOf: CGSize(width: r * 1.8, height: r * 0.7))
         shadow.fillColor = SKColor(white: 0.0, alpha: 0.45)
         shadow.strokeColor = .clear
@@ -291,11 +287,27 @@ final class MainMenuScene: SKScene {
         return container
     }
     
-    // MARK: - 4. Tombol Aksi Utama
+    // MARK: - 4. Tombol Aksi Utama & Rekor Kampanye
     private func setupMenuButtons() {
         let centerX = size.width / 2
-        let startY = size.height * 0.27
+        let startY = size.height * 0.25
         let btnWidth = size.width - 64
+        
+        let stats = RunStatsManager.shared
+        let recordBadge = SKShapeNode(rectOf: CGSize(width: btnWidth, height: 28), cornerRadius: 8)
+        recordBadge.fillColor = SKColor(red: 0.08, green: 0.11, blue: 0.17, alpha: 0.9)
+        recordBadge.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.45)
+        recordBadge.lineWidth = 1.2
+        recordBadge.position = CGPoint(x: centerX, y: startY + 52)
+        recordBadge.zPosition = 5
+        addChild(recordBadge)
+        
+        let recordText = SKLabelNode(fontNamed: "AvenirNext-Bold")
+        recordText.text = "BEST FLOOR: \(stats.bestFloor)/5   •   CLEARS: \(stats.dungeonClears)   •   SLAIN: \(stats.enemiesDefeated)"
+        recordText.fontSize = 10.2
+        recordText.fontColor = SKColor(red: 1.0, green: 0.85, blue: 0.35, alpha: 1.0)
+        recordText.verticalAlignmentMode = .center
+        recordBadge.addChild(recordText)
         
         let playBtn = SKShapeNode(rectOf: CGSize(width: btnWidth, height: 54), cornerRadius: 14)
         playBtn.fillColor = SKColor(red: 0.0, green: 0.72, blue: 0.96, alpha: 1.0)
@@ -324,7 +336,7 @@ final class MainMenuScene: SKScene {
         guideBtn.fillColor = SKColor(red: 0.12, green: 0.15, blue: 0.24, alpha: 0.95)
         guideBtn.strokeColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.65)
         guideBtn.lineWidth = 1.5
-        guideBtn.position = CGPoint(x: centerX, y: startY - 64)
+        guideBtn.position = CGPoint(x: centerX, y: startY - 62)
         guideBtn.zPosition = 5
         guideBtn.name = "howToPlayBtn"
         
@@ -373,7 +385,6 @@ final class MainMenuScene: SKScene {
         title.position = CGPoint(x: 0, y: modalH / 2 - 34)
         modal.addChild(title)
         
-        // Tab Switcher: TACTICS vs BESTIARY
         setupModalTab(tabTacticsBtn, text: "COMBAT RULES", name: "tabTactics", xPos: -66, yPos: modalH / 2 - 66)
         setupModalTab(tabBestiaryBtn, text: "FOES & TILES", name: "tabBestiary", xPos: 66, yPos: modalH / 2 - 66)
         modal.addChild(tabTacticsBtn)
@@ -432,7 +443,7 @@ final class MainMenuScene: SKScene {
         if activeGuideTab == 0 {
             entries = [
                 ("1. AP BANKING (+3 AP / TURN, MAX 5)", "Unused AP carries over! Save up to 5 AP for devastating move + skill combos.", SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)),
-                ("2. TWO-STEP MOVEMENT", "Tap a green tile once to preview AP cost & path; tap again to confirm movement.", SKColor(red: 0.18, green: 0.85, blue: 0.45, alpha: 1.0)),
+                ("2. UNDO MOVE & THREAT INSPECTOR", "Tap UNDO MOVE to revert a step, or tap any enemy to view its danger zone.", SKColor(red: 0.18, green: 0.85, blue: 0.45, alpha: 1.0)),
                 ("3. FLANKING CRIT (+35% DMG)", "Sandwich an enemy between Vanguard and Arcanist to trigger critical strikes.", SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 1.0)),
                 ("4. XP & LEVEL-UP MASTERY", "Defeat enemies to level up between floors, unlocking Skill 2 & Passive traits.", SKColor(red: 0.78, green: 0.45, blue: 1.0, alpha: 1.0))
             ]

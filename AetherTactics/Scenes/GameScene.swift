@@ -1,6 +1,12 @@
 import SpriteKit
 
 final class GameScene: SKScene {
+    private struct MoveSnapshot {
+        let unitID: UUID
+        let fromCoord: GridCoord
+        let restoredAP: Int
+    }
+    
     private var gridMap = GridMap(columns: 6, rows: 6)
     private var tileNodes: [GridCoord: TileNode] = [:]
     
@@ -27,6 +33,16 @@ final class GameScene: SKScene {
             updateHUD()
         }
     }
+    private var inspectedEnemy: UnitModel? {
+        didSet {
+            updateSelectionRings()
+            updateHUD()
+        }
+    }
+    private var lastMoveSnapshot: MoveSnapshot? {
+        didSet { updateHUD() }
+    }
+    
     private var selectedSkillSlot: ActiveSkillSlot = .skill1 {
         didSet { updateHUD() }
     }
@@ -408,11 +424,14 @@ final class GameScene: SKScene {
     }
     
     private func setupFloor(_ floorNum: Int) {
+        RunStatsManager.shared.recordFloorReached(floorNum)
+        
         tileNodes.values.forEach { $0.removeFromParent() }
         unitNodes.values.forEach { $0.removeFromParent() }
         tileNodes.removeAll()
         unitNodes.removeAll()
         pathPreviewLine.path = nil
+        lastMoveSnapshot = nil
         
         units.removeAll { $0.team == .enemy }
         let startCoords = [GridCoord(x: 1, y: 0), GridCoord(x: 4, y: 0)]
@@ -448,11 +467,11 @@ final class GameScene: SKScene {
         renderUnits()
         updateEnemyThreatIndicators()
         
-        // Banner masuk lantai
         showFloorEntryBanner(title: floorTitle(for: floorNum))
         
         isAnimating = false
         selectedUnit = nil
+        inspectedEnemy = nil
         currentPhase = .playerTurn
     }
     
@@ -547,7 +566,9 @@ final class GameScene: SKScene {
     
     private func updateSelectionRings() {
         for (id, node) in unitNodes {
-            node.setSelectedVisual(selectedUnit?.id == id)
+            let isSelectedHero = (selectedUnit?.id == id)
+            let isInspectedFoe = (inspectedEnemy?.id == id)
+            node.setSelectedVisual(isSelectedHero || isInspectedFoe)
         }
     }
     
@@ -570,6 +591,21 @@ final class GameScene: SKScene {
         }
     }
     
+    private func enemyIntelDescription(for enemy: UnitModel) -> String {
+        switch enemy.unitClass {
+        case .skeletonMinion:
+            return "Corridor Guard (Melee Rng 1). Sandwich with both heroes for +35% Flanking Crit!"
+        case .shadowAssassin:
+            return "High-mobility flanker (4 AP). Targets low-HP heroes; push into pillars with Bash!"
+        case .necroMage:
+            return "Ranged caster (Rng 3). Fragile up close—close the gap with Vanguard!"
+        case .golemBoss:
+            return "Floor 5 Overlord (280 HP). Immune to reckless frontal trades—use Chain Bolt & Flanks!"
+        default:
+            return "Hostile dungeon unit."
+        }
+    }
+    
     private func updateHUD() {
         floorLabel.text = floorTitle(for: currentFloor)
         
@@ -583,6 +619,23 @@ final class GameScene: SKScene {
         case .playerTurn:
             phaseLabel.text = "PLAYER TURN"
             phaseLabel.fontColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 1.0)
+            
+            if let enemy = inspectedEnemy {
+                inspectorCard.strokeColor = SKColor(red: 0.95, green: 0.25, blue: 0.35, alpha: 0.9)
+                unitTitleLabel.text = "ENEMY INTEL • \(enemy.name.uppercased())"
+                unitStatsLabel.text = "HP \(enemy.currentHP)/\(enemy.maxHP)  |  ATK \(enemy.attackDamage)  |  RNG \(enemy.attackRange)  |  AP \(enemy.maxAP)"
+                unitStatsLabel.fontColor = SKColor(red: 1.0, green: 0.45, blue: 0.50, alpha: 1.0)
+                skillDescLabel.text = enemyIntelDescription(for: enemy)
+                
+                skillButton.isHidden = true
+                actionButtonLabel.text = "END TURN"
+                actionButton.fillColor = SKColor(red: 0.14, green: 0.22, blue: 0.34, alpha: 1.0)
+                actionButton.strokeColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.9)
+                actionButton.alpha = 1.0
+                return
+            }
+            
+            unitStatsLabel.fontColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)
             
             if let unit = selectedUnit {
                 let passiveTag = unit.hasUnlockedPassive ? " ★" : ""
@@ -659,10 +712,19 @@ final class GameScene: SKScene {
                     actionButton.alpha = 1.0
                 }
             } else {
-                unitTitleLabel.text = "SELECT A HERO UNIT"
-                unitStatsLabel.text = "Flank enemies from opposite sides for +35% CRIT DMG!"
-                skillDescLabel.text = "Blue Orb = Aether Shrine (+25 HP & +2 AP). Gold Chest = Relic Buff. Tap a unit to inspect."
-                skillButton.isHidden = true
+                unitTitleLabel.text = "SELECT A HERO OR ENEMY"
+                unitStatsLabel.text = "Tap an enemy to inspect its danger zone & stats!"
+                skillDescLabel.text = "Blue Orb = Aether Shrine (+25 HP & +2 AP). Gold Chest = Relic Buff."
+                
+                if lastMoveSnapshot != nil {
+                    skillButton.isHidden = false
+                    skillButtonLabel.text = "UNDO MOVE"
+                    skillButton.fillColor = SKColor(red: 0.38, green: 0.26, blue: 0.10, alpha: 1.0)
+                    skillButton.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.95)
+                    skillButton.alpha = 1.0
+                } else {
+                    skillButton.isHidden = true
+                }
                 
                 actionButtonLabel.text = "END TURN"
                 actionButton.fillColor = SKColor(red: 0.14, green: 0.22, blue: 0.34, alpha: 1.0)
@@ -829,20 +891,48 @@ final class GameScene: SKScene {
             return
         }
         
-        if tappedNodes.contains(where: { $0.name == "skillButton" }), let unit = selectedUnit {
+        if tappedNodes.contains(where: { $0.name == "skillButton" }) {
             SoundEngine.shared.play(.tap)
-            if previewMoveCoord != nil {
-                previewMoveCoord = nil
-                refreshHighlightsForSelectedUnit()
-            } else if unit.currentAP >= 2 {
-                isSkillMode.toggle()
-                refreshHighlightsForSelectedUnit()
+            if selectedUnit == nil, let snapshot = lastMoveSnapshot {
+                undoLastMove(snapshot)
+                return
+            }
+            if let unit = selectedUnit {
+                if previewMoveCoord != nil {
+                    previewMoveCoord = nil
+                    refreshHighlightsForSelectedUnit()
+                } else if unit.currentAP >= 2 {
+                    isSkillMode.toggle()
+                    refreshHighlightsForSelectedUnit()
+                }
             }
             return
         }
         
         if let tappedCoord = gridCoord(at: location) {
             handleTileTap(at: tappedCoord)
+        }
+    }
+    
+    private func undoLastMove(_ snapshot: MoveSnapshot) {
+        guard let unit = units.first(where: { $0.id == snapshot.unitID && $0.isAlive }),
+              let node = unitNodes[unit.id] else {
+            lastMoveSnapshot = nil
+            return
+        }
+        
+        SoundEngine.shared.play(.step)
+        unit.coord = snapshot.fromCoord
+        unit.currentAP = snapshot.restoredAP
+        lastMoveSnapshot = nil
+        
+        node.updateStatsDisplay()
+        node.run(SKAction.move(to: screenPosition(for: snapshot.fromCoord), duration: 0.16)) { [weak self] in
+            self?.updateEnemyThreatIndicators()
+            self?.selectUnit(unit)
+            if let pos = self?.unitNodes[unit.id]?.position {
+                self?.showFloatingText("UNDO", color: .yellow, at: pos)
+            }
         }
     }
     
@@ -853,6 +943,7 @@ final class GameScene: SKScene {
     
     private func handleTileTap(at coord: GridCoord) {
         if let unit = selectedUnit, isSkillMode, actionTargetCoords.contains(coord) {
+            lastMoveSnapshot = nil
             switch (unit.unitClass, selectedSkillSlot) {
             case (.vanguard, .skill1):
                 if let enemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
@@ -876,6 +967,7 @@ final class GameScene: SKScene {
         if let unit = selectedUnit, !isSkillMode,
            actionTargetCoords.contains(coord),
            let targetEnemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
+            lastMoveSnapshot = nil
             previewMoveCoord = nil
             performAttack(attacker: unit, target: targetEnemy) { [weak self] in
                 self?.selectUnit(unit)
@@ -883,9 +975,16 @@ final class GameScene: SKScene {
             return
         }
         
-        if let tappedUnit = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .player }) {
+        if let tappedHero = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .player }) {
             SoundEngine.shared.play(.tap)
-            selectUnit(tappedUnit)
+            inspectedEnemy = nil
+            selectUnit(tappedHero)
+            return
+        }
+        
+        if let tappedEnemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
+            SoundEngine.shared.play(.tap)
+            inspectEnemy(tappedEnemy)
             return
         }
         
@@ -909,9 +1008,42 @@ final class GameScene: SKScene {
         clearSelection()
     }
     
+    private func inspectEnemy(_ enemy: UnitModel) {
+        clearHighlights()
+        pathPreviewLine.path = nil
+        selectedUnit = nil
+        inspectedEnemy = enemy
+        
+        tileNodes[enemy.coord]?.setHighlight(.selected)
+        
+        let moveSteps = enemy.unitClass == .shadowAssassin ? 3 : 2
+        let occupied = Set(units.filter { $0.isAlive && $0.id != enemy.id }.map { $0.coord })
+        let moveArea = Pathfinder.reachableTiles(from: enemy.coord, maxSteps: moveSteps, grid: gridMap, occupiedCoords: occupied)
+        
+        var threatCoords = Set(moveArea.keys)
+        threatCoords.insert(enemy.coord)
+        
+        for origin in Array(threatCoords) {
+            for x in 0..<gridMap.columns {
+                for y in 0..<gridMap.rows {
+                    let c = GridCoord(x: x, y: y)
+                    if origin.manhattanDistance(to: c) <= enemy.attackRange && gridMap.tileType(at: c) != .obstacle {
+                        threatCoords.insert(c)
+                    }
+                }
+            }
+        }
+        
+        for c in threatCoords where c != enemy.coord {
+            tileNodes[c]?.setHighlight(.enemyThreat)
+        }
+    }
+    
     private func selectUnit(_ unit: UnitModel) {
         guard currentPhase == .playerTurn, unit.isAlive else { return }
-        clearSelection()
+        inspectedEnemy = nil
+        clearHighlights()
+        pathPreviewLine.path = nil
         selectedUnit = unit
         refreshHighlightsForSelectedUnit()
     }
@@ -987,6 +1119,7 @@ final class GameScene: SKScene {
         clearHighlights()
         
         let startCoord = unit.coord
+        let preMoveAP = unit.currentAP
         let occupied = Set(units.filter { $0.isAlive && $0.id != unit.id }.map { $0.coord })
         var steps = Pathfinder.findPath(from: startCoord, to: destination, grid: gridMap, occupiedCoords: occupied)
         if steps.isEmpty { steps = [startCoord, destination] }
@@ -994,7 +1127,16 @@ final class GameScene: SKScene {
         unit.coord = destination
         unit.currentAP -= apCost
         node.updateStatsDisplay()
-        if currentPhase == .playerTurn { updateHUD() }
+        
+        if unit.team == .player {
+            let destTile = gridMap.tileType(at: destination)
+            if destTile == .floor {
+                lastMoveSnapshot = MoveSnapshot(unitID: unit.id, fromCoord: startCoord, restoredAP: preMoveAP)
+            } else {
+                lastMoveSnapshot = nil
+            }
+            updateHUD()
+        }
         
         var stepActions: [SKAction] = []
         for i in 1..<steps.count {
@@ -1123,6 +1265,7 @@ final class GameScene: SKScene {
             targetNode.run(SKAction.sequence([shrink, SKAction.removeFromParent()]))
         }
         if target.team == .enemy {
+            RunStatsManager.shared.recordEnemyDefeated()
             awardXP(to: killer, amount: 55)
         }
     }
@@ -1135,7 +1278,7 @@ final class GameScene: SKScene {
         return units.contains { $0.isAlive && $0.team == attacker.team && $0.id != attacker.id && $0.coord == oppositeCoord }
     }
     
-    // MARK: - Attack Execution (Melee Lunge vs Ranged Magic Projectile)
+    // MARK: - Attack Execution
     private func performAttack(attacker: UnitModel, target: UnitModel, completion: @escaping () -> Void) {
         guard attacker.currentAP >= 1,
               let attackerNode = unitNodes[attacker.id],
@@ -1449,6 +1592,7 @@ final class GameScene: SKScene {
     }
     
     private func executeEnemyTurn() {
+        lastMoveSnapshot = nil
         clearSelection()
         currentPhase = .enemyTurn
         
@@ -1502,6 +1646,7 @@ final class GameScene: SKScene {
     }
     
     private func startPlayerTurn() {
+        lastMoveSnapshot = nil
         for player in units where player.isAlive && player.team == .player {
             let previousAP = player.currentAP
             player.regenerateTurnAP()
@@ -1567,6 +1712,9 @@ final class GameScene: SKScene {
     private func checkWinOrLoseCondition() -> Bool {
         if !units.contains(where: { $0.team == .enemy && $0.isAlive }) {
             SoundEngine.shared.play(.victory)
+            if currentFloor == maxFloors {
+                RunStatsManager.shared.recordDungeonClear()
+            }
             for hero in units where hero.team == .player && hero.isAlive {
                 awardXP(to: hero, amount: 50)
             }
@@ -1584,6 +1732,7 @@ final class GameScene: SKScene {
     
     private func clearSelection() {
         selectedUnit = nil
+        inspectedEnemy = nil
         isSkillMode = false
         previewMoveCoord = nil
         pathPreviewLine.path = nil
