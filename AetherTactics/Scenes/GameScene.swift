@@ -13,9 +13,14 @@ final class GameScene: SKScene {
     }
     
     var selectedPartyClasses: [UnitClass] = [.vanguard, .arcanist]
+    var isOverdriveMode: Bool = false
+    var restoredSaveState: SavedRunState?
+    
     private var activeRelics: [RunRelic] = []
     private var shadowBlinkEmpowerIDs: Set<UUID> = []
     private var bossTelegraphCoords: Set<GridCoord> = []
+    private var totalTurns: Int = 1
+    private var finalRunRank: String = "A"
     
     private var gridMap = GridMap(columns: 6, rows: 6)
     private var tileNodes: [GridCoord: TileNode] = [:]
@@ -107,7 +112,12 @@ final class GameScene: SKScene {
         setupPathPreviewNode()
         setupHUD()
         setupPauseOverlay()
-        startNewRun()
+        
+        if let saved = restoredSaveState {
+            resumeFromSavedRun(saved)
+        } else {
+            startNewRun()
+        }
     }
     
     private func calculateGridMetrics() {
@@ -146,7 +156,7 @@ final class GameScene: SKScene {
         headerCard.zPosition = 20
         addChild(headerCard)
         
-        floorLabel.fontSize = 11
+        floorLabel.fontSize = 10.5
         floorLabel.fontColor = SKColor(red: 1.0, green: 0.80, blue: 0.25, alpha: 1.0)
         floorLabel.horizontalAlignmentMode = .left
         floorLabel.position = CGPoint(x: -headerWidth / 2 + 14, y: 6)
@@ -289,9 +299,9 @@ final class GameScene: SKScene {
         
         let items: [(String, String, CGFloat, SKColor)] = [
             ("RESUME BATTLE", "resumeBtn", 62, SKColor(red: 0.0, green: 0.72, blue: 0.96, alpha: 1.0)),
-            ("SOUND EFFECTS: ON", "soundBtn", 6, SKColor(red: 0.16, green: 0.25, blue: 0.34, alpha: 1.0)),
+            ("AUDIO & MUSIC: ON", "soundBtn", 6, SKColor(red: 0.16, green: 0.25, blue: 0.34, alpha: 1.0)),
             ("RESTART DUNGEON", "restartRunBtn", -50, SKColor(red: 0.18, green: 0.22, blue: 0.30, alpha: 1.0)),
-            ("BACK TO HOME", "homeBtn", -106, SKColor(red: 0.35, green: 0.16, blue: 0.20, alpha: 1.0))
+            ("SAVE & EXIT TO HOME", "homeBtn", -106, SKColor(red: 0.35, green: 0.16, blue: 0.20, alpha: 1.0))
         ]
         
         for (label, name, yPos, color) in items {
@@ -304,7 +314,7 @@ final class GameScene: SKScene {
             
             let txt = name == "soundBtn" ? soundToggleLabel : SKLabelNode(fontNamed: "AvenirNext-Bold")
             txt.text = label
-            txt.fontSize = 13
+            txt.fontSize = 12.5
             txt.fontColor = .white
             txt.verticalAlignmentMode = .center
             txt.name = name
@@ -320,6 +330,70 @@ final class GameScene: SKScene {
         relicOverlay.zPosition = 75
         relicOverlay.isHidden = true
         addChild(relicOverlay)
+    }
+    
+    // MARK: - Persistence (Auto-Save & Resume)
+    private func persistCurrentFloorProgress() {
+        let aliveHeroes = units.filter { $0.team == .player && $0.isAlive }
+        guard !aliveHeroes.isEmpty else { return }
+        
+        let heroSnapshots = aliveHeroes.map {
+            SavedHeroData(
+                unitClassRaw: $0.unitClass.rawValue,
+                maxHP: $0.maxHP,
+                currentHP: $0.currentHP,
+                attackDamage: $0.attackDamage,
+                level: $0.level,
+                currentXP: $0.currentXP,
+                pendingLevelUps: $0.pendingLevelUps,
+                hasUnlockedSkill2: $0.hasUnlockedSkill2,
+                hasUnlockedPassive: $0.hasUnlockedPassive
+            )
+        }
+        
+        let state = SavedRunState(
+            currentFloor: currentFloor,
+            totalTurns: totalTurns,
+            isOverdrive: isOverdriveMode,
+            activeRelicRaws: activeRelics.map { $0.rawValue },
+            heroes: heroSnapshots
+        )
+        RunSaveManager.shared.saveRun(state)
+    }
+    
+    private func resumeFromSavedRun(_ saved: SavedRunState) {
+        currentFloor = saved.currentFloor
+        totalTurns = saved.totalTurns
+        isOverdriveMode = saved.isOverdrive
+        activeRelics = saved.activeRelicRaws.compactMap { RunRelic(rawValue: $0) }
+        shadowBlinkEmpowerIDs.removeAll()
+        bossTelegraphCoords.removeAll()
+        units.removeAll()
+        
+        for (idx, hData) in saved.heroes.enumerated() {
+            let uClass = UnitClass(rawValue: hData.unitClassRaw) ?? .vanguard
+            let startCoord = idx == 0 ? GridCoord(x: 1, y: 0) : GridCoord(x: 4, y: 0)
+            let hero = UnitModel.createHero(uClass, at: startCoord)
+            hero.maxHP = hData.maxHP
+            hero.currentHP = hData.currentHP
+            hero.attackDamage = hData.attackDamage
+            hero.level = hData.level
+            hero.currentXP = hData.currentXP
+            hero.pendingLevelUps = hData.pendingLevelUps
+            hero.hasUnlockedSkill2 = hData.hasUnlockedSkill2
+            hero.hasUnlockedPassive = hData.hasUnlockedPassive
+            units.append(hero)
+        }
+        
+        setupFloor(currentFloor)
+    }
+    
+    // MARK: - Micro-Hitstop Juice
+    private func triggerMicroHitstop(duration: TimeInterval = 0.045) {
+        self.speed = 0.05
+        DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
+            self?.speed = 1.0
+        }
     }
     
     // MARK: - Level Up & Relic Drafting Modals
@@ -497,6 +571,7 @@ final class GameScene: SKScene {
     
     private func startNewRun() {
         currentFloor = 1
+        totalTurns = 1
         activeRelics.removeAll()
         shadowBlinkEmpowerIDs.removeAll()
         bossTelegraphCoords.removeAll()
@@ -514,6 +589,7 @@ final class GameScene: SKScene {
     
     private func setupFloor(_ floorNum: Int) {
         RunStatsManager.shared.recordFloorReached(floorNum)
+        SoundEngine.shared.startAmbientMusic(isBossFloor: floorNum == maxFloors)
         
         tileNodes.values.forEach { $0.removeFromParent() }
         unitNodes.values.forEach { $0.removeFromParent() }
@@ -553,12 +629,22 @@ final class GameScene: SKScene {
             units.append(UnitModel(name: "Necro", team: .enemy, unitClass: .necroMage, coord: GridCoord(x: 5, y: 5), maxHP: 105, initialAP: 3, attackRange: 3, attackDamage: 30))
         }
         
+        // Skala HP musuh +25% jika Overdrive Mode aktif
+        if isOverdriveMode {
+            for enemy in units where enemy.team == .enemy {
+                enemy.maxHP = Int(Double(enemy.maxHP) * 1.25)
+                enemy.currentHP = enemy.maxHP
+            }
+        }
+        
+        persistCurrentFloorProgress()
         generateDungeonLayout()
         renderGrid()
         renderUnits()
         updateEnemyThreatIndicators()
         
-        showFloorEntryBanner(title: floorTitle(for: floorNum))
+        let odBanner = isOverdriveMode ? " 🔥[OVERDRIVE]" : ""
+        showFloorEntryBanner(title: floorTitle(for: floorNum) + odBanner)
         
         isAnimating = false
         selectedUnit = nil
@@ -567,9 +653,11 @@ final class GameScene: SKScene {
     }
     
     private func showFloorEntryBanner(title: String) {
-        let banner = SKShapeNode(rectOf: CGSize(width: size.width - 60, height: 42), cornerRadius: 10)
+        let banner = SKShapeNode(rectOf: CGSize(width: size.width - 54, height: 42), cornerRadius: 10)
         banner.fillColor = SKColor(red: 0.08, green: 0.11, blue: 0.18, alpha: 0.95)
-        banner.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.9)
+        banner.strokeColor = isOverdriveMode
+            ? SKColor(red: 1.0, green: 0.35, blue: 0.30, alpha: 0.95)
+            : SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.9)
         banner.lineWidth = 2.0
         banner.position = CGPoint(x: size.width / 2, y: gridOrigin.y + (tileSize * 3))
         banner.zPosition = 45
@@ -578,7 +666,7 @@ final class GameScene: SKScene {
         
         let lbl = SKLabelNode(fontNamed: "AvenirNext-Heavy")
         lbl.text = title
-        lbl.fontSize = 13
+        lbl.fontSize = 12.5
         lbl.fontColor = SKColor(red: 1.0, green: 0.85, blue: 0.30, alpha: 1.0)
         lbl.verticalAlignmentMode = .center
         banner.addChild(lbl)
@@ -604,7 +692,10 @@ final class GameScene: SKScene {
         candidates.shuffle()
         
         let obstacleCount = currentFloor >= 3 ? 4 : 3
-        for (i, coord) in candidates.prefix(obstacleCount + 3).enumerated() {
+        let extraTraps = isOverdriveMode ? 1 : 0
+        let totalFeatures = obstacleCount + 3 + extraTraps
+        
+        for (i, coord) in candidates.prefix(totalFeatures).enumerated() {
             if i < obstacleCount {
                 gridMap.setTileType(.obstacle, at: coord)
             } else if i == obstacleCount {
@@ -701,15 +792,26 @@ final class GameScene: SKScene {
         case .necroMage:
             return statusPrefix + "Ranged caster (Rng 3). Fragile up close—close the gap or Shadow Blink!"
         case .golemBoss:
-            return statusPrefix + "Overlord (280 HP). Marks red SLAM zones at turn end—evacuate!"
+            return statusPrefix + "Overlord Boss. Marks red SLAM zones at turn end—evacuate!"
         default:
             return statusPrefix + "Hostile dungeon unit."
         }
     }
     
+    private func computeFinalRunRank() -> String {
+        let aliveHeroesCount = units.filter { $0.team == .player && $0.isAlive }.count
+        if totalTurns <= 18 && aliveHeroesCount == 2 {
+            return "S"
+        } else if totalTurns <= 25 {
+            return "A"
+        } else {
+            return "B"
+        }
+    }
+    
     private func updateHUD() {
-        let relicSuffix = activeRelics.isEmpty ? "" : " • \(activeRelics.count) RELIC"
-        floorLabel.text = floorTitle(for: currentFloor) + relicSuffix
+        let odSuffix = isOverdriveMode ? " [OD]" : ""
+        floorLabel.text = "\(floorTitle(for: currentFloor))\(odSuffix) • T\(totalTurns)"
         
         hudApPips.forEach { $0.isHidden = true }
         skill1Tab.isHidden = true
@@ -861,12 +963,12 @@ final class GameScene: SKScene {
                 unitStatsLabel.text = "Level Up & Aether Relic Vault ready!"
                 skillDescLabel.text = "Tap NEXT FLOOR to claim your rewards and descend."
             } else {
-                phaseLabel.text = "DUNGEON CONQUERED!"
+                phaseLabel.text = "RANK \(finalRunRank) • VICTORY!"
                 phaseLabel.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
-                actionButtonLabel.text = "PLAY AGAIN"
-                unitTitleLabel.text = "GRAND VICTORY!"
-                unitStatsLabel.text = "All 5 Dungeon Floors Conquered"
-                skillDescLabel.text = "You defeated the Overlord Golem! Tap PLAY AGAIN for a new procedural run."
+                actionButtonLabel.text = "BACK TO HOME"
+                unitTitleLabel.text = "DUNGEON CONQUERED • RANK \(finalRunRank)"
+                unitStatsLabel.text = "Cleared in \(totalTurns) Turns\(isOverdriveMode ? " (OVERDRIVE)" : "")"
+                skillDescLabel.text = "Run complete & recorded! Tap BACK TO HOME to try Overdrive Mode."
             }
             
         case .defeat:
@@ -876,7 +978,7 @@ final class GameScene: SKScene {
             actionButtonLabel.text = "RETRY RUN"
             actionButton.fillColor = SKColor(red: 0.55, green: 0.18, blue: 0.22, alpha: 1.0)
             actionButton.alpha = 1.0
-            unitTitleLabel.text = "DEFEATED ON FLOOR \(currentFloor)"
+            unitTitleLabel.text = "DEFEATED ON FLOOR \(currentFloor) (TURN \(totalTurns))"
             unitStatsLabel.text = "Your party was wiped out"
             skillDescLabel.text = "Tip: Combine Shock + Poison for Resonance AoE and dodge red Boss Slam tiles."
         }
@@ -946,14 +1048,16 @@ final class GameScene: SKScene {
                 pauseOverlay.isHidden = true
             } else if tappedNodes.contains(where: { $0.name == "soundBtn" }) {
                 SoundEngine.shared.isMuted.toggle()
-                soundToggleLabel.text = SoundEngine.shared.isMuted ? "SOUND EFFECTS: OFF" : "SOUND EFFECTS: ON"
+                soundToggleLabel.text = SoundEngine.shared.isMuted ? "AUDIO & MUSIC: OFF" : "AUDIO & MUSIC: ON"
                 SoundEngine.shared.play(.tap)
             } else if tappedNodes.contains(where: { $0.name == "restartRunBtn" }) {
                 SoundEngine.shared.play(.tap)
                 pauseOverlay.isHidden = true
+                RunSaveManager.shared.clearSavedRun()
                 startNewRun()
             } else if tappedNodes.contains(where: { $0.name == "homeBtn" }) {
                 SoundEngine.shared.play(.tap)
+                SoundEngine.shared.stopAmbientMusic()
                 let menuScene = MainMenuScene(size: self.size)
                 menuScene.scaleMode = .aspectFill
                 view?.presentScene(menuScene, transition: SKTransition.fade(withDuration: 0.35))
@@ -977,7 +1081,10 @@ final class GameScene: SKScene {
                         showRelicDraftOrProceed()
                     }
                 } else {
-                    startNewRun()
+                    SoundEngine.shared.stopAmbientMusic()
+                    let menuScene = MainMenuScene(size: self.size)
+                    menuScene.scaleMode = .aspectFill
+                    view?.presentScene(menuScene, transition: SKTransition.fade(withDuration: 0.35))
                 }
             } else if currentPhase == .defeat {
                 startNewRun()
@@ -1248,15 +1355,16 @@ final class GameScene: SKScene {
         guard target.isAlive, target.team == .enemy, let tNode = unitNodes[target.id] else { return }
         let pos = tNode.position
         
-        // Cek Reaksi Aether Resonance (Shock + Poison atau Poison + Shock)
         if (element == .shock && target.poisonTurns > 0) || (element == .poison && target.shockTurns > 0) {
             target.shockTurns = 0
             target.poisonTurns = 0
             
             SoundEngine.shared.play(.levelUp)
+            SoundEngine.shared.triggerHaptic(.heavy)
+            triggerMicroHitstop(duration: 0.055)
             spawnShockwaveRing(at: pos, color: .yellow)
             spawnImpactParticles(at: pos, color: .yellow)
-            shakeScreen(intensity: 9)
+            shakeScreen(intensity: 10)
             showFloatingText("⚡AETHER RESONANCE!⚡", color: SKColor(red: 1.0, green: 0.85, blue: 0.20, alpha: 1.0), at: CGPoint(x: pos.x, y: pos.y + 18), isCrit: true)
             
             let blastTargets = units.filter { $0.isAlive && $0.team == .enemy && $0.coord.manhattanDistance(to: target.coord) <= 1 }
@@ -1501,6 +1609,8 @@ final class GameScene: SKScene {
             self.spawnImpactParticles(at: targetPos, color: flanked ? .yellow : (isRanged ? .purple : .orange))
             
             if flanked {
+                SoundEngine.shared.triggerHaptic(.heavy)
+                self.triggerMicroHitstop(duration: 0.045)
                 self.spawnShockwaveRing(at: targetPos, color: .yellow)
             }
             
@@ -1637,6 +1747,11 @@ final class GameScene: SKScene {
         ])) { [weak self] in
             guard let self = self else { return }
             
+            if !canPush {
+                SoundEngine.shared.triggerHaptic(.heavy)
+                self.triggerMicroHitstop(duration: 0.045)
+            }
+            
             target.currentHP = max(0, target.currentHP - totalDamage)
             targetNode.updateStatsDisplay()
             targetNode.playHitFlash()
@@ -1666,6 +1781,7 @@ final class GameScene: SKScene {
         guard attacker.currentAP >= 2, let attackerNode = unitNodes[attacker.id] else { return }
         
         SoundEngine.shared.play(.meleeHit)
+        SoundEngine.shared.triggerHaptic(.heavy)
         isAnimating = true
         isSkillMode = false
         clearHighlights()
@@ -1733,6 +1849,7 @@ final class GameScene: SKScene {
               let primaryNode = unitNodes[primaryTarget.id] else { return }
         
         SoundEngine.shared.play(.magicBolt)
+        SoundEngine.shared.triggerHaptic(.medium)
         isAnimating = true
         isSkillMode = false
         clearHighlights()
@@ -1783,6 +1900,7 @@ final class GameScene: SKScene {
         guard rogue.currentAP >= 2, let rogueNode = unitNodes[rogue.id] else { return }
         
         SoundEngine.shared.play(.magicBolt)
+        SoundEngine.shared.triggerHaptic(.medium)
         isAnimating = true
         isSkillMode = false
         clearHighlights()
@@ -1818,6 +1936,7 @@ final class GameScene: SKScene {
         guard rogue.currentAP >= 2, let rogueNode = unitNodes[rogue.id] else { return }
         
         SoundEngine.shared.play(.meleeHit)
+        SoundEngine.shared.triggerHaptic(.medium)
         isAnimating = true
         isSkillMode = false
         clearHighlights()
@@ -1871,7 +1990,6 @@ final class GameScene: SKScene {
         clearSelection()
         currentPhase = .enemyTurn
         
-        // 1. Proses DoT Racun (Poison) pada musuh
         for enemy in units where enemy.team == .enemy && enemy.isAlive && enemy.poisonTurns > 0 {
             enemy.poisonTurns -= 1
             enemy.currentHP = max(0, enemy.currentHP - 12)
@@ -1886,9 +2004,10 @@ final class GameScene: SKScene {
         }
         if checkWinOrLoseCondition() { return }
         
-        // 2. Jika ada Boss Telegraph dari giliran lalu, ledakkan sekarang!
         if !bossTelegraphCoords.isEmpty {
             SoundEngine.shared.play(.trapDamage)
+            SoundEngine.shared.triggerHaptic(.heavy)
+            triggerMicroHitstop(duration: 0.05)
             shakeScreen(intensity: 10)
             for c in bossTelegraphCoords {
                 let pos = screenPosition(for: c)
@@ -1985,6 +2104,7 @@ final class GameScene: SKScene {
     }
     
     private func startPlayerTurn() {
+        totalTurns += 1
         lastMoveSnapshot = nil
         clearHighlights()
         for player in units where player.isAlive && player.team == .player {
@@ -2050,9 +2170,13 @@ final class GameScene: SKScene {
             SoundEngine.shared.play(.victory)
             bossTelegraphCoords.removeAll()
             clearHighlights()
+            
             if currentFloor == maxFloors {
-                RunStatsManager.shared.recordDungeonClear()
+                finalRunRank = computeFinalRunRank()
+                RunStatsManager.shared.recordDungeonClear(isOverdrive: isOverdriveMode, rank: finalRunRank)
+                RunSaveManager.shared.clearSavedRun()
             }
+            
             for hero in units where hero.team == .player && hero.isAlive {
                 awardXP(to: hero, amount: 50)
             }
@@ -2061,6 +2185,8 @@ final class GameScene: SKScene {
             return true
         }
         if !units.contains(where: { $0.team == .player && $0.isAlive }) {
+            SoundEngine.shared.play(.defeat)
+            RunSaveManager.shared.clearSavedRun()
             currentPhase = .defeat
             clearSelection()
             return true
