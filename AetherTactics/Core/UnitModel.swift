@@ -8,8 +8,10 @@ enum Team {
 enum UnitClass {
     case vanguard       // Tank / Melee
     case arcanist       // Ranged / Support
-    case skeletonMinion // Musuh Lantai 1-2
-    case golemBoss      // Boss Lantai 3
+    case skeletonMinion // Musuh standar
+    case shadowAssassin // Musuh cepat, high damage, HP rendah
+    case necroMage      // Musuh ranged magic (Range 3)
+    case golemBoss      // Final Boss Lantai 5
 }
 
 enum ActiveSkillSlot {
@@ -41,6 +43,7 @@ final class UnitModel: Identifiable {
     let xpThreshold: Int = 100
     var pendingLevelUps: Int = 0
     var hasUnlockedSkill2: Bool = false
+    var hasUnlockedPassive: Bool = false
     
     var isAlive: Bool { currentHP > 0 }
     
@@ -48,12 +51,13 @@ final class UnitModel: Identifiable {
         switch unitClass {
         case .vanguard: return "MELEE TANK"
         case .arcanist: return "RANGED MAGE"
-        case .skeletonMinion: return "DUNGEON FOE"
-        case .golemBoss: return "FLOOR BOSS"
+        case .skeletonMinion: return "SKELETON"
+        case .shadowAssassin: return "ASSASSIN"
+        case .necroMage: return "NECROMANCER"
+        case .golemBoss: return "OVERLORD BOSS"
         }
     }
     
-    // MARK: - Skill 1 & Skill 2 Definitions
     func skillTitle(slot: ActiveSkillSlot) -> String {
         switch (unitClass, slot) {
         case (.vanguard, .skill1): return "SHIELD BASH (2 AP)"
@@ -79,11 +83,11 @@ final class UnitModel: Identifiable {
         case (.vanguard, .skill1):
             return "Range 1: Deals 25 DMG & knocks foe back 1 tile (+20 DMG into wall/trap)."
         case (.vanguard, .skill2):
-            return "Range 1 AoE: Strikes ALL adjacent enemies for \(attackDamage) DMG & restores +15 HP."
+            return "Range 1 AoE: Strikes ALL adjacent foes for \(attackDamage) DMG & heals +15 HP."
         case (.arcanist, .skill1):
             return "Range 4: Restores +35 HP to any ally within 4 tiles."
         case (.arcanist, .skill2):
-            return "Range 4 Chain: Deals \(attackDamage + 10) DMG to target & arcs 25 DMG to 1 nearby foe."
+            return "Range 4 Chain: Deals \(attackDamage + 10) DMG & arcs 25 DMG to 1 nearby foe."
         default:
             return ""
         }
@@ -101,6 +105,14 @@ final class UnitModel: Identifiable {
         switch unitClass {
         case .vanguard: return "Unlock IRON CLEAVE (AoE + Heal)"
         case .arcanist: return "Unlock CHAIN BOLT (2-Target Arc)"
+        default: return ""
+        }
+    }
+    
+    var passiveUnlockPreview: String {
+        switch unitClass {
+        case .vanguard: return "THORNS ARMOR: Reflects 12 DMG to melee attackers"
+        case .arcanist: return "AETHER SIPHON: Gains +1 AP upon defeating an enemy"
         default: return ""
         }
     }
@@ -142,7 +154,13 @@ final class UnitModel: Identifiable {
     
     func applySkill2Unlock() {
         hasUnlockedSkill2 = true
-        // Bonus kecil HP saat membuka skill baru
+        maxHP += 10
+        currentHP = min(maxHP, currentHP + 10)
+        pendingLevelUps = max(0, pendingLevelUps - 1)
+    }
+    
+    func applyPassiveUnlock() {
+        hasUnlockedPassive = true
         maxHP += 10
         currentHP = min(maxHP, currentHP + 10)
         pendingLevelUps = max(0, pendingLevelUps - 1)

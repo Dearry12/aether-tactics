@@ -14,7 +14,7 @@ final class UnitNode: SKNode {
     init(model: UnitModel, tileSize: CGFloat) {
         self.model = model
         
-        let radius = tileSize * 0.31
+        let radius = model.unitClass == .golemBoss ? tileSize * 0.35 : tileSize * 0.30
         self.barWidth = tileSize * 0.82
         self.bodyShape = SKShapeNode(circleOfRadius: radius)
         self.labelNode = SKLabelNode(fontNamed: "AvenirNext-Heavy")
@@ -33,7 +33,7 @@ final class UnitNode: SKNode {
     
     private func setupVisuals(radius: CGFloat) {
         applyDefaultColor()
-        bodyShape.lineWidth = 2.5
+        bodyShape.lineWidth = model.unitClass == .golemBoss ? 3.5 : 2.5
         addChild(bodyShape)
         
         labelNode.text = String(model.name.prefix(1))
@@ -73,7 +73,6 @@ final class UnitNode: SKNode {
                 apDots.append(dot)
             }
         } else {
-            // Indikator ancaman (!) jika musuh dalam jarak serang pemain
             threatBadge.text = "!"
             threatBadge.fontSize = 14
             threatBadge.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
@@ -86,16 +85,25 @@ final class UnitNode: SKNode {
     }
     
     private func applyDefaultColor() {
-        if model.team == .player {
-            bodyShape.fillColor = model.unitClass == .vanguard
-                ? SKColor(red: 0.0, green: 0.72, blue: 0.98, alpha: 1.0)
-                : SKColor(red: 0.56, green: 0.34, blue: 0.98, alpha: 1.0)
-            bodyShape.strokeColor = model.level > 1
-                ? SKColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 1.0)
-                : .white
-        } else {
-            bodyShape.fillColor = SKColor(red: 0.92, green: 0.22, blue: 0.28, alpha: 1.0)
-            bodyShape.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 1.0)
+        switch model.unitClass {
+        case .vanguard:
+            bodyShape.fillColor = SKColor(red: 0.0, green: 0.72, blue: 0.98, alpha: 1.0)
+            bodyShape.strokeColor = model.level > 1 ? SKColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 1.0) : .white
+        case .arcanist:
+            bodyShape.fillColor = SKColor(red: 0.56, green: 0.34, blue: 0.98, alpha: 1.0)
+            bodyShape.strokeColor = model.level > 1 ? SKColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 1.0) : .white
+        case .skeletonMinion:
+            bodyShape.fillColor = SKColor(red: 0.88, green: 0.24, blue: 0.28, alpha: 1.0)
+            bodyShape.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 0.85)
+        case .shadowAssassin:
+            bodyShape.fillColor = SKColor(red: 0.85, green: 0.18, blue: 0.52, alpha: 1.0)
+            bodyShape.strokeColor = .white
+        case .necroMage:
+            bodyShape.fillColor = SKColor(red: 0.42, green: 0.18, blue: 0.65, alpha: 1.0)
+            bodyShape.strokeColor = SKColor(red: 0.30, green: 0.95, blue: 0.65, alpha: 1.0)
+        case .golemBoss:
+            bodyShape.fillColor = SKColor(red: 0.62, green: 0.14, blue: 0.16, alpha: 1.0)
+            bodyShape.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
         }
     }
     

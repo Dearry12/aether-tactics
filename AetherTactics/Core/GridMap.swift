@@ -5,35 +5,18 @@ enum TileType {
     case obstacle
     case chest
     case trap
+    case shrine // Memulihkan +25 HP & +2 AP saat diinjak hero
 }
 
-struct TileData {
-    let coord: GridCoord
-    var type: TileType = .floor
-    
-    var isWalkable: Bool {
-        return type != .obstacle
-    }
-}
-
-final class GridMap {
+struct GridMap {
     let columns: Int
     let rows: Int
-    private var tiles: [GridCoord: TileData] = [:]
+    private var tiles: [[TileType]]
     
-    init(columns: Int = 6, rows: Int = 6) {
+    init(columns: Int, rows: Int) {
         self.columns = columns
         self.rows = rows
-        setupGrid()
-    }
-    
-    private func setupGrid() {
-        for x in 0..<columns {
-            for y in 0..<rows {
-                let coord = GridCoord(x: x, y: y)
-                tiles[coord] = TileData(coord: coord, type: .floor)
-            }
-        }
+        self.tiles = Array(repeating: Array(repeating: .floor, count: columns), count: rows)
     }
     
     func isValid(_ coord: GridCoord) -> Bool {
@@ -41,16 +24,17 @@ final class GridMap {
     }
     
     func tileType(at coord: GridCoord) -> TileType {
-        return tiles[coord]?.type ?? .obstacle
+        guard isValid(coord) else { return .obstacle }
+        return tiles[coord.y][coord.x]
     }
     
-    func setTileType(_ type: TileType, at coord: GridCoord) {
+    mutating func setTileType(_ type: TileType, at coord: GridCoord) {
         guard isValid(coord) else { return }
-        tiles[coord]?.type = type
+        tiles[coord.y][coord.x] = type
     }
     
     func isWalkable(_ coord: GridCoord) -> Bool {
-        guard isValid(coord), let tile = tiles[coord] else { return false }
-        return tile.isWalkable
+        guard isValid(coord) else { return false }
+        return tileType(at: coord) != .obstacle
     }
 }

@@ -15,6 +15,7 @@ final class TileNode: SKShapeNode {
         case obstacle
         case chest
         case trap
+        case shrine
     }
     
     init(coord: GridCoord, size: CGFloat) {
@@ -107,6 +108,15 @@ final class TileNode: SKShapeNode {
             featureBadge.path = diamond
             featureBadge.fillColor = SKColor(red: 0.95, green: 0.45, blue: 0.15, alpha: 0.9)
             featureBadge.strokeColor = .clear
+            featureBadge.isHidden = false
+            
+        case .shrine:
+            self.fillColor = SKColor(red: 0.08, green: 0.22, blue: 0.30, alpha: 1.0)
+            self.strokeColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.95)
+            featureBadge.path = CGPath(ellipseIn: CGRect(x: -8, y: -8, width: 16, height: 16), transform: nil)
+            featureBadge.fillColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.9)
+            featureBadge.strokeColor = .white
+            featureBadge.lineWidth = 1.2
             featureBadge.isHidden = false
         }
     }
