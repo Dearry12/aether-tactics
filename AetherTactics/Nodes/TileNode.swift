@@ -14,6 +14,7 @@ final class TileNode: SKShapeNode {
         case attackRange
         case skillRange
         case enemyThreat
+        case bossTelegraph
         case obstacle
         case chest
         case trap
@@ -91,6 +92,15 @@ final class TileNode: SKShapeNode {
             self.fillColor = SKColor(red: 0.95, green: 0.22, blue: 0.32, alpha: 0.28)
             self.strokeColor = SKColor(red: 1.0, green: 0.38, blue: 0.45, alpha: 0.75)
             
+        case .bossTelegraph:
+            self.fillColor = SKColor(red: 0.95, green: 0.18, blue: 0.15, alpha: 0.52)
+            self.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
+            self.lineWidth = 2.8
+            costLabel.text = "⚠ SLAM"
+            costLabel.fontSize = 9.5
+            costLabel.fontColor = SKColor(red: 1.0, green: 0.88, blue: 0.30, alpha: 1.0)
+            costLabel.isHidden = false
+            
         case .obstacle:
             self.fillColor = SKColor(red: 0.18, green: 0.20, blue: 0.25, alpha: 1.0)
             self.strokeColor = SKColor(white: 0.45, alpha: 0.5)
@@ -124,7 +134,6 @@ final class TileNode: SKShapeNode {
     private func buildStonePillarGraphic() {
         let w = tileSize * 0.74
         let h = tileSize * 0.74
-        
         let baseBlock = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 5)
         baseBlock.fillColor = SKColor(red: 0.24, green: 0.27, blue: 0.34, alpha: 1.0)
         baseBlock.strokeColor = SKColor(red: 0.42, green: 0.46, blue: 0.55, alpha: 0.8)
@@ -152,7 +161,6 @@ final class TileNode: SKShapeNode {
     private func buildTreasureChestGraphic() {
         let w = tileSize * 0.56
         let h = tileSize * 0.44
-        
         let box = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 3)
         box.fillColor = SKColor(red: 0.58, green: 0.30, blue: 0.12, alpha: 1.0)
         box.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)

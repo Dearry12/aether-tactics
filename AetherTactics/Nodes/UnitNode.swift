@@ -38,14 +38,12 @@ final class UnitNode: SKNode {
     }
     
     private func setupVisuals(radius: CGFloat) {
-        // 1. Drop Shadow di bawah kaki unit untuk efek kedalaman 2.5D
         shadowNode.fillColor = SKColor(white: 0.0, alpha: 0.45)
         shadowNode.strokeColor = .clear
         shadowNode.position = CGPoint(x: 0, y: -radius * 0.72)
         shadowNode.zPosition = 0
         addChild(shadowNode)
         
-        // 2. Cincin seleksi taktis berdenyut
         selectionRing.fillColor = .clear
         selectionRing.strokeColor = SKColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 0.95)
         selectionRing.lineWidth = 2.0
@@ -56,7 +54,6 @@ final class UnitNode: SKNode {
         bodyContainer.zPosition = 2
         addChild(bodyContainer)
         
-        // 3. Bangun siluet & emblem sesuai kelas unit
         buildClassSilhouette(radius: radius)
         applyDefaultColor()
         
@@ -68,7 +65,6 @@ final class UnitNode: SKNode {
         emblemShape.lineJoin = .round
         bodyContainer.addChild(emblemShape)
         
-        // 4. HP Bar & Label
         let barY = -radius - 8
         hpBarBg.fillColor = SKColor(white: 0.12, alpha: 0.92)
         hpBarBg.strokeColor = SKColor(white: 1.0, alpha: 0.35)
@@ -91,7 +87,6 @@ final class UnitNode: SKNode {
         hpText.zPosition = 4
         addChild(hpText)
         
-        // 5. AP Dots atau Threat Badge
         if model.team == .player {
             let dotSpacing: CGFloat = 7.5
             let startX = -CGFloat(model.maxAP - 1) * dotSpacing / 2.0
@@ -123,11 +118,9 @@ final class UnitNode: SKNode {
         updateStatsDisplay()
     }
     
-    // MARK: - Procedural Vector Avatar Builder
     private func buildClassSilhouette(radius r: CGFloat) {
         switch model.unitClass {
         case .vanguard:
-            // Perisai Segi Enam Kokoh (Heater Shield)
             let shield = CGMutablePath()
             shield.move(to: CGPoint(x: 0, y: r))
             shield.addLine(to: CGPoint(x: r * 0.92, y: r * 0.55))
@@ -138,7 +131,6 @@ final class UnitNode: SKNode {
             shield.closeSubpath()
             bodyShape.path = shield
             
-            // Emblem Chevron Baja di tengah perisai
             let chevron = CGMutablePath()
             chevron.move(to: CGPoint(x: -r * 0.42, y: r * 0.15))
             chevron.addLine(to: CGPoint(x: 0, y: -r * 0.28))
@@ -148,7 +140,6 @@ final class UnitNode: SKNode {
             emblemShape.path = chevron
             
         case .arcanist:
-            // Bintang Berlian Sihir 8-Sudut (Arcane Star)
             let star = CGMutablePath()
             let points = 8
             for i in 0..<(points * 2) {
@@ -159,17 +150,36 @@ final class UnitNode: SKNode {
             }
             star.closeSubpath()
             bodyShape.path = star
-            
-            // Inti Kristal Berlian
             emblemShape.path = CGPath(ellipseIn: CGRect(x: -r * 0.30, y: -r * 0.30, width: r * 0.60, height: r * 0.60), transform: nil)
             
+        case .shadowblade:
+            // Siluet Sabit Kembar / Twin Crescent Blades
+            let blade = CGMutablePath()
+            blade.move(to: CGPoint(x: 0, y: r * 1.05))
+            blade.addLine(to: CGPoint(x: r * 0.98, y: r * 0.10))
+            blade.addLine(to: CGPoint(x: r * 0.35, y: -r * 0.15))
+            blade.addLine(to: CGPoint(x: r * 0.65, y: -r * 0.95))
+            blade.addLine(to: CGPoint(x: 0, y: -r * 0.45))
+            blade.addLine(to: CGPoint(x: -r * 0.65, y: -r * 0.95))
+            blade.addLine(to: CGPoint(x: -r * 0.35, y: -r * 0.15))
+            blade.addLine(to: CGPoint(x: -r * 0.98, y: r * 0.10))
+            blade.closeSubpath()
+            bodyShape.path = blade
+            
+            let visor = CGMutablePath()
+            visor.move(to: CGPoint(x: -r * 0.36, y: r * 0.18))
+            visor.addLine(to: CGPoint(x: 0, y: r * 0.04))
+            visor.addLine(to: CGPoint(x: r * 0.36, y: r * 0.18))
+            visor.addLine(to: CGPoint(x: 0, y: r * 0.36))
+            visor.closeSubpath()
+            emblemShape.path = visor
+            
         case .skeletonMinion:
-            // Helm Tengkorak Bertanduk (Horned Skull Silhouette)
             let skull = CGMutablePath()
-            skull.move(to: CGPoint(x: -r * 0.85, y: r * 0.95)) // Tanduk kiri
+            skull.move(to: CGPoint(x: -r * 0.85, y: r * 0.95))
             skull.addLine(to: CGPoint(x: -r * 0.45, y: r * 0.55))
             skull.addLine(to: CGPoint(x: r * 0.45, y: r * 0.55))
-            skull.addLine(to: CGPoint(x: r * 0.85, y: r * 0.95))  // Tanduk kanan
+            skull.addLine(to: CGPoint(x: r * 0.85, y: r * 0.95))
             skull.addLine(to: CGPoint(x: r * 0.78, y: -r * 0.25))
             skull.addLine(to: CGPoint(x: r * 0.42, y: -r * 0.88))
             skull.addLine(to: CGPoint(x: -r * 0.42, y: -r * 0.88))
@@ -177,14 +187,12 @@ final class UnitNode: SKNode {
             skull.closeSubpath()
             bodyShape.path = skull
             
-            // Sepasang Mata Menyala
             let eyes = CGMutablePath()
             eyes.addRect(CGRect(x: -r * 0.42, y: -r * 0.05, width: r * 0.28, height: r * 0.22))
             eyes.addRect(CGRect(x: r * 0.14, y: -r * 0.05, width: r * 0.28, height: r * 0.22))
             emblemShape.path = eyes
             
         case .shadowAssassin:
-            // Bintang Ninja / Belati Kembar Tajam (4-Point Blade)
             let blade = CGMutablePath()
             let tips = 4
             for i in 0..<(tips * 2) {
@@ -196,7 +204,6 @@ final class UnitNode: SKNode {
             blade.closeSubpath()
             bodyShape.path = blade
             
-            // Inti Belati
             let core = CGMutablePath()
             core.move(to: CGPoint(x: 0, y: r * 0.32))
             core.addLine(to: CGPoint(x: r * 0.32, y: 0))
@@ -206,7 +213,6 @@ final class UnitNode: SKNode {
             emblemShape.path = core
             
         case .necroMage:
-            // Tudung Penyihir Runcing (Hooded Cowl)
             let hood = CGMutablePath()
             hood.move(to: CGPoint(x: 0, y: r * 1.08))
             hood.addLine(to: CGPoint(x: r * 0.88, y: -r * 0.45))
@@ -215,12 +221,9 @@ final class UnitNode: SKNode {
             hood.addLine(to: CGPoint(x: -r * 0.88, y: -r * 0.45))
             hood.closeSubpath()
             bodyShape.path = hood
-            
-            // Orb Necrotic Hijau di Tengah
             emblemShape.path = CGPath(ellipseIn: CGRect(x: -r * 0.28, y: -r * 0.32, width: r * 0.56, height: r * 0.56), transform: nil)
             
         case .golemBoss:
-            // Monolit Segi Delapan Raksasa (Colossal Octagon)
             let oct = CGMutablePath()
             for i in 0..<8 {
                 let angle = CGFloat(i) * (.pi / 4.0) + (.pi / 8.0)
@@ -230,7 +233,6 @@ final class UnitNode: SKNode {
             oct.closeSubpath()
             bodyShape.path = oct
             
-            // Inti Magma Berlian Boss
             let core = CGMutablePath()
             core.move(to: CGPoint(x: 0, y: r * 0.52))
             core.addLine(to: CGPoint(x: r * 0.48, y: 0))
@@ -271,6 +273,11 @@ final class UnitNode: SKNode {
             bodyShape.strokeColor = model.level > 1 ? SKColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 1.0) : .white
             emblemShape.fillColor = SKColor(red: 0.0, green: 0.90, blue: 1.0, alpha: 1.0)
             emblemShape.strokeColor = .white
+        case .shadowblade:
+            bodyShape.fillColor = SKColor(red: 0.08, green: 0.78, blue: 0.54, alpha: 1.0)
+            bodyShape.strokeColor = model.level > 1 ? SKColor(red: 1.0, green: 0.85, blue: 0.25, alpha: 1.0) : .white
+            emblemShape.fillColor = SKColor(red: 0.85, green: 1.0, blue: 0.92, alpha: 1.0)
+            emblemShape.strokeColor = .clear
         case .skeletonMinion:
             bodyShape.fillColor = SKColor(red: 0.82, green: 0.20, blue: 0.24, alpha: 1.0)
             bodyShape.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.25, alpha: 0.9)

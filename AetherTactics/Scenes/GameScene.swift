@@ -7,6 +7,11 @@ final class GameScene: SKScene {
         let restoredAP: Int
     }
     
+    var selectedPartyClasses: [UnitClass] = [.vanguard, .arcanist]
+    private var activeRelics: [RunRelic] = []
+    private var shadowBlinkEmpowerIDs: Set<UUID> = []
+    private var bossTelegraphCoords: Set<GridCoord> = []
+    
     private var gridMap = GridMap(columns: 6, rows: 6)
     private var tileNodes: [GridCoord: TileNode] = [:]
     
@@ -88,6 +93,8 @@ final class GameScene: SKScene {
     private let soundToggleLabel = SKLabelNode(fontNamed: "AvenirNext-Bold")
     private let levelUpOverlay = SKNode()
     private var unitPendingUpgrade: UnitModel?
+    private let relicOverlay = SKNode()
+    private var offeredRelics: [RunRelic] = []
     
     override func didMove(to view: SKView) {
         backgroundColor = SKColor(red: 0.05, green: 0.06, blue: 0.09, alpha: 1.0)
@@ -304,9 +311,13 @@ final class GameScene: SKScene {
         levelUpOverlay.zPosition = 70
         levelUpOverlay.isHidden = true
         addChild(levelUpOverlay)
+        
+        relicOverlay.zPosition = 75
+        relicOverlay.isHidden = true
+        addChild(relicOverlay)
     }
     
-    // MARK: - Level Up Modal Builder
+    // MARK: - Level Up & Relic Drafting Modals
     private func checkAndShowPendingLevelUp() -> Bool {
         guard let unit = units.first(where: { $0.team == .player && $0.isAlive && $0.pendingLevelUps > 0 }) else {
             levelUpOverlay.isHidden = true
@@ -386,6 +397,73 @@ final class GameScene: SKScene {
         return true
     }
     
+    private func showRelicDraftOrProceed() {
+        let available = RunRelic.allCases.filter { !activeRelics.contains($0) }.shuffled()
+        guard available.count >= 2 else {
+            proceedToNextFloorAfterVictory()
+            return
+        }
+        
+        SoundEngine.shared.play(.buffOrChest)
+        offeredRelics = Array(available.prefix(2))
+        relicOverlay.removeAllChildren()
+        relicOverlay.isHidden = false
+        
+        let dim = SKShapeNode(rectOf: size)
+        dim.fillColor = SKColor(white: 0.0, alpha: 0.85)
+        dim.strokeColor = .clear
+        dim.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        relicOverlay.addChild(dim)
+        
+        let cardW = size.width - 48
+        let cardH: CGFloat = 310
+        let modal = SKShapeNode(rectOf: CGSize(width: cardW, height: cardH), cornerRadius: 16)
+        modal.fillColor = SKColor(red: 0.10, green: 0.12, blue: 0.18, alpha: 1.0)
+        modal.strokeColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.95)
+        modal.lineWidth = 2.5
+        modal.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        relicOverlay.addChild(modal)
+        
+        let badge = SKLabelNode(fontNamed: "AvenirNext-Heavy")
+        badge.text = "AETHER VAULT • CHOOSE 1 RUN RELIC"
+        badge.fontSize = 14
+        badge.fontColor = SKColor(red: 0.0, green: 0.88, blue: 1.0, alpha: 1.0)
+        badge.position = CGPoint(x: 0, y: cardH / 2 - 36)
+        modal.addChild(badge)
+        
+        let prompt = SKLabelNode(fontNamed: "AvenirNext-Medium")
+        prompt.text = "Blesses your entire party for the rest of this run:"
+        prompt.fontSize = 11.5
+        prompt.fontColor = SKColor(white: 0.82, alpha: 1.0)
+        prompt.position = CGPoint(x: 0, y: cardH / 2 - 58)
+        modal.addChild(prompt)
+        
+        for (idx, relic) in offeredRelics.enumerated() {
+            let optCard = createUpgradeOptionCard(
+                title: "RELIC: \(relic.rawValue.uppercased())",
+                subtitle: relic.description,
+                name: "pickRelic_\(idx)",
+                width: cardW - 36,
+                fillColor: SKColor(red: 0.14, green: 0.20, blue: 0.28, alpha: 1.0),
+                strokeColor: SKColor(red: 1.0, green: 0.82, blue: 0.25, alpha: 0.95)
+            )
+            optCard.position = CGPoint(x: 0, y: idx == 0 ? 22 : -68)
+            modal.addChild(optCard)
+        }
+    }
+    
+    private func applySelectedRelic(_ relic: RunRelic) {
+        activeRelics.append(relic)
+        if relic == .ironHeart {
+            for hero in units where hero.team == .player && hero.isAlive {
+                hero.maxHP += 25
+                hero.currentHP = min(hero.maxHP, hero.currentHP + 25)
+            }
+        }
+        relicOverlay.isHidden = true
+        proceedToNextFloorAfterVictory()
+    }
+    
     private func createUpgradeOptionCard(title: String, subtitle: String, name: String, width: CGFloat, fillColor: SKColor, strokeColor: SKColor) -> SKShapeNode {
         let card = SKShapeNode(rectOf: CGSize(width: width, height: 72), cornerRadius: 12)
         card.fillColor = fillColor
@@ -403,7 +481,7 @@ final class GameScene: SKScene {
         
         let sLbl = SKLabelNode(fontNamed: "AvenirNext-Medium")
         sLbl.text = subtitle
-        sLbl.fontSize = 11
+        sLbl.fontSize = 10.5
         sLbl.fontColor = SKColor(white: 0.90, alpha: 1.0)
         sLbl.position = CGPoint(x: 0, y: -14)
         sLbl.name = name
@@ -414,11 +492,17 @@ final class GameScene: SKScene {
     
     private func startNewRun() {
         currentFloor = 1
+        activeRelics.removeAll()
+        shadowBlinkEmpowerIDs.removeAll()
+        bossTelegraphCoords.removeAll()
         units.removeAll()
         
-        let vanguard = UnitModel(name: "Vanguard", team: .player, unitClass: .vanguard, coord: GridCoord(x: 1, y: 0), maxHP: 130, initialAP: 3, attackRange: 1, attackDamage: 30)
-        let arcanist = UnitModel(name: "Arcanist", team: .player, unitClass: .arcanist, coord: GridCoord(x: 4, y: 0), maxHP: 85, initialAP: 3, attackRange: 3, attackDamage: 35)
-        units = [vanguard, arcanist]
+        let hero1Class = selectedPartyClasses.first ?? .vanguard
+        let hero2Class = selectedPartyClasses.count > 1 ? selectedPartyClasses[1] : .arcanist
+        
+        let hero1 = UnitModel.createHero(hero1Class, at: GridCoord(x: 1, y: 0))
+        let hero2 = UnitModel.createHero(hero2Class, at: GridCoord(x: 4, y: 0))
+        units = [hero1, hero2]
         
         setupFloor(currentFloor)
     }
@@ -432,12 +516,14 @@ final class GameScene: SKScene {
         unitNodes.removeAll()
         pathPreviewLine.path = nil
         lastMoveSnapshot = nil
+        bossTelegraphCoords.removeAll()
         
         units.removeAll { $0.team == .enemy }
         let startCoords = [GridCoord(x: 1, y: 0), GridCoord(x: 4, y: 0)]
+        let bonusAP = activeRelics.contains(.chronoBoots) ? 1 : 0
         for (idx, player) in units.enumerated() where player.isAlive {
             player.coord = startCoords[idx % startCoords.count]
-            player.resetFloorAP()
+            player.resetFloorAP(bonusAP: bonusAP)
         }
         
         switch floorNum {
@@ -541,6 +627,10 @@ final class GameScene: SKScene {
     }
     
     private func applyBaseTileVisual(_ node: TileNode, at coord: GridCoord) {
+        if bossTelegraphCoords.contains(coord) {
+            node.setHighlight(.bossTelegraph)
+            return
+        }
         switch gridMap.tileType(at: coord) {
         case .floor: node.setHighlight(.normal)
         case .obstacle: node.setHighlight(.obstacle)
@@ -559,7 +649,6 @@ final class GameScene: SKScene {
             node.setScale(0.7)
             addChild(node)
             unitNodes[unit.id] = node
-            
             node.run(SKAction.group([SKAction.fadeIn(withDuration: 0.25), SKAction.scale(to: 1.0, duration: 0.25)]))
         }
     }
@@ -594,20 +683,21 @@ final class GameScene: SKScene {
     private func enemyIntelDescription(for enemy: UnitModel) -> String {
         switch enemy.unitClass {
         case .skeletonMinion:
-            return "Corridor Guard (Melee Rng 1). Sandwich with both heroes for +35% Flanking Crit!"
+            return "Corridor Guard (Melee Rng 1). Sandwich with both heroes for Flanking Crit!"
         case .shadowAssassin:
-            return "High-mobility flanker (4 AP). Targets low-HP heroes; push into pillars with Bash!"
+            return "High-mobility flanker (4 AP). Push into pillars with Bash for bonus slam DMG!"
         case .necroMage:
-            return "Ranged caster (Rng 3). Fragile up close—close the gap with Vanguard!"
+            return "Ranged caster (Rng 3). Fragile up close—close the gap or Shadow Blink behind!"
         case .golemBoss:
-            return "Floor 5 Overlord (280 HP). Immune to reckless frontal trades—use Chain Bolt & Flanks!"
+            return "Overlord (280 HP). Marks red SLAM zones at turn end—evacuate before next turn!"
         default:
             return "Hostile dungeon unit."
         }
     }
     
     private func updateHUD() {
-        floorLabel.text = floorTitle(for: currentFloor)
+        let relicSuffix = activeRelics.isEmpty ? "" : " • \(activeRelics.count) RELIC"
+        floorLabel.text = floorTitle(for: currentFloor) + relicSuffix
         
         hudApPips.forEach { $0.isHidden = true }
         skill1Tab.isHidden = true
@@ -639,7 +729,8 @@ final class GameScene: SKScene {
             
             if let unit = selectedUnit {
                 let passiveTag = unit.hasUnlockedPassive ? " ★" : ""
-                unitTitleLabel.text = "\(unit.name.uppercased())\(passiveTag) • LV.\(unit.level) (\(unit.currentXP)/\(unit.xpThreshold) XP)"
+                let empowerTag = shadowBlinkEmpowerIDs.contains(unit.id) ? " [BLINK +12]" : ""
+                unitTitleLabel.text = "\(unit.name.uppercased())\(passiveTag)\(empowerTag) • LV.\(unit.level)"
                 unitStatsLabel.text = "HP \(unit.currentHP)/\(unit.maxHP)  |  ATK \(unit.attackDamage) (Rng \(unit.attackRange))  |  AP \(unit.currentAP)/\(unit.maxAP)"
                 
                 for (idx, pip) in hudApPips.enumerated() {
@@ -672,7 +763,9 @@ final class GameScene: SKScene {
                     let remainingAP = unit.currentAP - cost
                     let tileType = gridMap.tileType(at: previewCoord)
                     let tacticalAdvice: String
-                    if tileType == .trap {
+                    if bossTelegraphCoords.contains(previewCoord) {
+                        tacticalAdvice = "DANGER: Overlord Slam Zone! Avoid ending turn here!"
+                    } else if tileType == .trap {
                         tacticalAdvice = "WARNING: Spike Trap (-15 HP)! Tap again to confirm."
                     } else if tileType == .shrine {
                         tacticalAdvice = "AETHER SHRINE: Restores +25 HP & +2 AP! Tap to confirm."
@@ -714,7 +807,9 @@ final class GameScene: SKScene {
             } else {
                 unitTitleLabel.text = "SELECT A HERO OR ENEMY"
                 unitStatsLabel.text = "Tap an enemy to inspect its danger zone & stats!"
-                skillDescLabel.text = "Blue Orb = Aether Shrine (+25 HP & +2 AP). Gold Chest = Relic Buff."
+                skillDescLabel.text = activeRelics.isEmpty
+                    ? "Blue Orb = Aether Shrine (+25 HP & +2 AP). Gold Chest = Relic Buff."
+                    : "Active Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
                 
                 if lastMoveSnapshot != nil {
                     skillButton.isHidden = false
@@ -751,8 +846,8 @@ final class GameScene: SKScene {
                 phaseLabel.fontColor = SKColor(red: 0.18, green: 0.85, blue: 0.45, alpha: 1.0)
                 actionButtonLabel.text = "NEXT FLOOR (\(currentFloor + 1))"
                 unitTitleLabel.text = "STAIRWAY UNLOCKED (+50 XP)"
-                unitStatsLabel.text = "Party HP, Levels & Skills carry over"
-                skillDescLabel.text = "Tap NEXT FLOOR to descend deeper into the dungeon."
+                unitStatsLabel.text = "Level Up & Aether Relic Vault ready!"
+                skillDescLabel.text = "Tap NEXT FLOOR to claim your rewards and descend."
             } else {
                 phaseLabel.text = "DUNGEON CONQUERED!"
                 phaseLabel.fontColor = SKColor(red: 1.0, green: 0.82, blue: 0.20, alpha: 1.0)
@@ -771,7 +866,7 @@ final class GameScene: SKScene {
             actionButton.alpha = 1.0
             unitTitleLabel.text = "DEFEATED ON FLOOR \(currentFloor)"
             unitStatsLabel.text = "Your party was wiped out"
-            skillDescLabel.text = "Tip: Sandwich enemies for Flanking Crits and use Aether Shrines for free AP."
+            skillDescLabel.text = "Tip: Sandwich enemies for Flanking Crits and dodge red Boss Slam tiles."
         }
     }
     
@@ -794,13 +889,24 @@ final class GameScene: SKScene {
         let location = touch.location(in: self)
         let tappedNodes = nodes(at: location)
         
+        if !relicOverlay.isHidden {
+            for (idx, relic) in offeredRelics.enumerated() {
+                if tappedNodes.contains(where: { $0.name == "pickRelic_\(idx)" }) {
+                    SoundEngine.shared.play(.levelUp)
+                    applySelectedRelic(relic)
+                    return
+                }
+            }
+            return
+        }
+        
         if !levelUpOverlay.isHidden, let unit = unitPendingUpgrade {
             if tappedNodes.contains(where: { $0.name == "upgradeStatBtn" }) {
                 SoundEngine.shared.play(.tap)
                 unit.applyStatUpgrade()
                 unitNodes[unit.id]?.updateStatsDisplay()
                 if !checkAndShowPendingLevelUp() {
-                    proceedToNextFloorAfterVictory()
+                    showRelicDraftOrProceed()
                 }
             } else if tappedNodes.contains(where: { $0.name == "upgradeSkillBtn" }) {
                 SoundEngine.shared.play(.tap)
@@ -816,7 +922,7 @@ final class GameScene: SKScene {
                 }
                 unitNodes[unit.id]?.updateStatsDisplay()
                 if !checkAndShowPendingLevelUp() {
-                    proceedToNextFloorAfterVictory()
+                    showRelicDraftOrProceed()
                 }
             }
             return
@@ -856,7 +962,7 @@ final class GameScene: SKScene {
             if currentPhase == .victory {
                 if currentFloor < maxFloors {
                     if !checkAndShowPendingLevelUp() {
-                        proceedToNextFloorAfterVictory()
+                        showRelicDraftOrProceed()
                     }
                 } else {
                     startNewRun()
@@ -959,6 +1065,10 @@ final class GameScene: SKScene {
                 if let enemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
                     performChainBolt(caster: unit, primaryTarget: enemy)
                 }
+            case (.shadowblade, .skill1):
+                performShadowBlink(rogue: unit, to: coord)
+            case (.shadowblade, .skill2):
+                performVenomFan(rogue: unit)
             default: break
             }
             return
@@ -1064,6 +1174,17 @@ final class GameScene: SKScene {
                     if unit.coord.manhattanDistance(to: ally.coord) <= range {
                         actionTargetCoords.insert(ally.coord)
                         tileNodes[ally.coord]?.setHighlight(.skillRange)
+                    }
+                }
+            } else if unit.unitClass == .shadowblade && selectedSkillSlot == .skill1 {
+                let occupied = Set(units.filter { $0.isAlive }.map { $0.coord })
+                for x in 0..<gridMap.columns {
+                    for y in 0..<gridMap.rows {
+                        let c = GridCoord(x: x, y: y)
+                        if unit.coord.manhattanDistance(to: c) <= range && gridMap.isWalkable(c) && !occupied.contains(c) {
+                            actionTargetCoords.insert(c)
+                            tileNodes[c]?.setHighlight(.skillRange)
+                        }
                     }
                 }
             } else {
@@ -1238,6 +1359,9 @@ final class GameScene: SKScene {
         if hero.unitClass == .arcanist && hero.hasUnlockedPassive {
             hero.currentAP = min(hero.maxAP, hero.currentAP + 1)
         }
+        if activeRelics.contains(.vampiricFang) {
+            hero.currentHP = min(hero.maxHP, hero.currentHP + 12)
+        }
         
         let prevLevel = hero.level
         hero.gainXP(amount)
@@ -1300,8 +1424,17 @@ final class GameScene: SKScene {
         let resolveDamage = { [weak self] in
             guard let self = self else { return }
             
+            var rawDamage = attacker.attackDamage
+            if self.shadowBlinkEmpowerIDs.remove(attacker.id) != nil {
+                rawDamage += 12
+            }
+            if attacker.unitClass == .shadowblade && attacker.hasUnlockedPassive && target.currentHP < (target.maxHP / 2) {
+                rawDamage = Int(Double(rawDamage) * 1.25)
+            }
+            
             let flanked = self.isFlankingAttack(attacker: attacker, target: target)
-            let finalDamage = flanked ? Int(Double(attacker.attackDamage) * 1.35) : attacker.attackDamage
+            let critMultiplier = self.activeRelics.contains(.aetherLens) ? 1.50 : 1.35
+            let finalDamage = flanked ? Int(Double(rawDamage) * critMultiplier) : rawDamage
             
             target.currentHP = max(0, target.currentHP - finalDamage)
             targetNode.updateStatsDisplay()
@@ -1375,15 +1508,12 @@ final class GameScene: SKScene {
     private func spawnLightningArc(from start: CGPoint, to end: CGPoint, color: SKColor) {
         let path = CGMutablePath()
         path.move(to: start)
-        
         let segments = 5
         for i in 1..<segments {
             let t = CGFloat(i) / CGFloat(segments)
-            let baseX = start.x + (end.x - start.x) * t
-            let baseY = start.y + (end.y - start.y) * t
-            let jitterX = CGFloat.random(in: -14...14)
-            let jitterY = CGFloat.random(in: -14...14)
-            path.addLine(to: CGPoint(x: baseX + jitterX, y: baseY + jitterY))
+            let baseX = start.x + (end.x - start.x) * t + CGFloat.random(in: -14...14)
+            let baseY = start.y + (end.y - start.y) * t + CGFloat.random(in: -14...14)
+            path.addLine(to: CGPoint(x: baseX, y: baseY))
         }
         path.addLine(to: end)
         
@@ -1394,11 +1524,7 @@ final class GameScene: SKScene {
         bolt.zPosition = 32
         addChild(bolt)
         
-        bolt.run(SKAction.sequence([
-            SKAction.wait(forDuration: 0.14),
-            SKAction.fadeOut(withDuration: 0.14),
-            SKAction.removeFromParent()
-        ]))
+        bolt.run(SKAction.sequence([SKAction.wait(forDuration: 0.14), SKAction.fadeOut(withDuration: 0.14), SKAction.removeFromParent()]))
     }
     
     private func spawnShockwaveRing(at position: CGPoint, color: SKColor) {
@@ -1412,8 +1538,7 @@ final class GameScene: SKScene {
         
         let expand = SKAction.scale(to: 2.3, duration: 0.28)
         expand.timingMode = .easeOut
-        let fade = SKAction.fadeOut(withDuration: 0.28)
-        ring.run(SKAction.sequence([SKAction.group([expand, fade]), SKAction.removeFromParent()]))
+        ring.run(SKAction.sequence([SKAction.group([expand, SKAction.fadeOut(withDuration: 0.28)]), SKAction.removeFromParent()]))
     }
     
     // MARK: - Special Skills
@@ -1584,17 +1709,120 @@ final class GameScene: SKScene {
         }
     }
     
+    // MARK: - Shadowblade Skills (Shadow Blink & Venom Fan)
+    private func performShadowBlink(rogue: UnitModel, to destination: GridCoord) {
+        guard rogue.currentAP >= 2, let rogueNode = unitNodes[rogue.id] else { return }
+        
+        SoundEngine.shared.play(.magicBolt)
+        isAnimating = true
+        isSkillMode = false
+        clearHighlights()
+        
+        rogue.currentAP -= 2
+        rogue.coord = destination
+        shadowBlinkEmpowerIDs.insert(rogue.id)
+        rogueNode.updateStatsDisplay()
+        updateHUD()
+        
+        let startPos = rogueNode.position
+        let destPos = screenPosition(for: destination)
+        let emerald = SKColor(red: 0.10, green: 0.92, blue: 0.60, alpha: 1.0)
+        
+        spawnImpactParticles(at: startPos, color: emerald)
+        spawnShockwaveRing(at: startPos, color: emerald)
+        
+        rogueNode.run(SKAction.sequence([
+            SKAction.fadeAlpha(to: 0.15, duration: 0.08),
+            SKAction.move(to: destPos, duration: 0.04),
+            SKAction.fadeAlpha(to: 1.0, duration: 0.08)
+        ])) { [weak self] in
+            guard let self = self else { return }
+            self.spawnImpactParticles(at: destPos, color: emerald)
+            self.spawnShockwaveRing(at: destPos, color: emerald)
+            self.showFloatingText("BLINK! +12 NEXT ATK", color: emerald, at: destPos, isCrit: true)
+            self.triggerTileEffect(at: destination, for: rogue)
+            self.finishPlayerSkill(attacker: rogue)
+        }
+    }
+    
+    private func performVenomFan(rogue: UnitModel) {
+        guard rogue.currentAP >= 2, let rogueNode = unitNodes[rogue.id] else { return }
+        
+        SoundEngine.shared.play(.meleeHit)
+        isAnimating = true
+        isSkillMode = false
+        clearHighlights()
+        
+        rogue.currentAP -= 2
+        rogueNode.updateStatsDisplay()
+        updateHUD()
+        
+        let emerald = SKColor(red: 0.10, green: 0.92, blue: 0.60, alpha: 1.0)
+        let targets = units.filter { $0.isAlive && $0.team == .enemy && $0.coord.manhattanDistance(to: rogue.coord) <= 2 }
+        let fanDmg = max(15, rogue.attackDamage - 6)
+        
+        spawnShockwaveRing(at: rogueNode.position, color: emerald)
+        showFloatingText("VENOM FAN!", color: emerald, at: rogueNode.position, isCrit: true)
+        shakeScreen(intensity: 6)
+        
+        for enemy in targets {
+            enemy.currentHP = max(0, enemy.currentHP - fanDmg)
+            if let eNode = unitNodes[enemy.id] {
+                eNode.updateStatsDisplay()
+                eNode.playHitFlash()
+                spawnImpactParticles(at: eNode.position, color: emerald)
+                showFloatingText("-\(fanDmg)", color: emerald, at: eNode.position)
+            }
+            if !enemy.isAlive {
+                handleUnitDefeated(enemy, killer: rogue)
+            }
+        }
+        
+        run(SKAction.wait(forDuration: 0.28)) { [weak self] in
+            self?.finishPlayerSkill(attacker: rogue)
+        }
+    }
+    
     private func finishPlayerSkill(attacker: UnitModel) {
         isAnimating = false
         updateEnemyThreatIndicators()
         if checkWinOrLoseCondition() { return }
-        selectUnit(attacker)
+        if attacker.isAlive {
+            selectUnit(attacker)
+        } else {
+            clearSelection()
+        }
     }
     
+    // MARK: - Enemy Turn & Boss Telegraphed Slam
     private func executeEnemyTurn() {
         lastMoveSnapshot = nil
         clearSelection()
         currentPhase = .enemyTurn
+        
+        // 1. Jika ada Boss Telegraph dari giliran lalu, ledakkan sekarang!
+        if !bossTelegraphCoords.isEmpty {
+            SoundEngine.shared.play(.trapDamage)
+            shakeScreen(intensity: 10)
+            for c in bossTelegraphCoords {
+                let pos = screenPosition(for: c)
+                spawnImpactParticles(at: pos, color: .red)
+                spawnShockwaveRing(at: pos, color: .orange)
+                if let hero = units.first(where: { $0.isAlive && $0.team == .player && $0.coord == c }),
+                   let hNode = unitNodes[hero.id] {
+                    hero.currentHP = max(0, hero.currentHP - 35)
+                    hNode.updateStatsDisplay()
+                    hNode.playHitFlash()
+                    showFloatingText("SLAM -35!", color: .red, at: hNode.position, isCrit: true)
+                    if !hero.isAlive {
+                        handleUnitDefeated(hero)
+                    }
+                }
+            }
+            bossTelegraphCoords.removeAll()
+            clearHighlights()
+            if checkWinOrLoseCondition() { return }
+        }
         
         let aliveEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         for enemy in aliveEnemies {
@@ -1608,7 +1836,26 @@ final class GameScene: SKScene {
         if checkWinOrLoseCondition() { return }
         
         guard index < enemies.count else {
-            run(SKAction.wait(forDuration: 0.3)) { [weak self] in
+            // Jika Overlord Golem hidup di Lantai 5, tandai zona bahaya baru untuk giliran berikutnya!
+            if let boss = units.first(where: { $0.isAlive && $0.unitClass == .golemBoss }) {
+                var dangerSet: Set<GridCoord> = []
+                for hero in units where hero.isAlive && hero.team == .player {
+                    dangerSet.insert(hero.coord)
+                    let neighbors = [
+                        GridCoord(x: hero.coord.x + 1, y: hero.coord.y),
+                        GridCoord(x: hero.coord.x - 1, y: hero.coord.y)
+                    ].filter { gridMap.isWalkable($0) }
+                    if let extra = neighbors.randomElement() {
+                        dangerSet.insert(extra)
+                    }
+                }
+                bossTelegraphCoords = dangerSet
+                if let bPos = unitNodes[boss.id]?.position {
+                    showFloatingText("OVERLORD CHARGING SLAM!", color: .orange, at: bPos, isCrit: true)
+                }
+            }
+            
+            run(SKAction.wait(forDuration: 0.35)) { [weak self] in
                 self?.startPlayerTurn()
             }
             return
@@ -1647,13 +1894,15 @@ final class GameScene: SKScene {
     
     private func startPlayerTurn() {
         lastMoveSnapshot = nil
+        clearHighlights()
         for player in units where player.isAlive && player.team == .player {
             let previousAP = player.currentAP
             player.regenerateTurnAP()
             
             if let node = unitNodes[player.id] {
                 node.updateStatsDisplay()
-                let msg = previousAP > 0 ? "+\(player.currentAP - previousAP) AP (BANKED!)" : "+3 AP"
+                let gained = player.currentAP - previousAP
+                let msg = previousAP > 0 ? "+\(gained) AP (BANKED!)" : "+\(gained) AP"
                 showFloatingText(msg, color: previousAP > 0 ? .yellow : .cyan, at: node.position)
             }
         }
@@ -1672,13 +1921,9 @@ final class GameScene: SKScene {
             
             let angle = CGFloat.random(in: 0...(2 * .pi))
             let dist = CGFloat.random(in: 20...42)
-            let dx = cos(angle) * dist
-            let dy = sin(angle) * dist
-            
-            let move = SKAction.moveBy(x: dx, y: dy, duration: 0.28)
+            let move = SKAction.moveBy(x: cos(angle) * dist, y: sin(angle) * dist, duration: 0.28)
             move.timingMode = .easeOut
-            let fade = SKAction.fadeOut(withDuration: 0.28)
-            spark.run(SKAction.sequence([SKAction.group([move, fade]), SKAction.removeFromParent()]))
+            spark.run(SKAction.sequence([SKAction.group([move, SKAction.fadeOut(withDuration: 0.28)]), SKAction.removeFromParent()]))
         }
     }
     
@@ -1695,9 +1940,8 @@ final class GameScene: SKScene {
         let pop = SKAction.scale(to: isCrit ? 1.15 : 1.0, duration: 0.12)
         let settle = SKAction.scale(to: 1.0, duration: 0.08)
         let floatUp = SKAction.moveBy(x: 0, y: 28, duration: 0.62)
-        let fade = SKAction.fadeOut(withDuration: 0.62)
         label.run(SKAction.sequence([
-            SKAction.group([SKAction.sequence([pop, settle]), floatUp, fade]),
+            SKAction.group([SKAction.sequence([pop, settle]), floatUp, SKAction.fadeOut(withDuration: 0.62)]),
             SKAction.removeFromParent()
         ]))
     }
@@ -1712,6 +1956,8 @@ final class GameScene: SKScene {
     private func checkWinOrLoseCondition() -> Bool {
         if !units.contains(where: { $0.team == .enemy && $0.isAlive }) {
             SoundEngine.shared.play(.victory)
+            bossTelegraphCoords.removeAll()
+            clearHighlights()
             if currentFloor == maxFloors {
                 RunStatsManager.shared.recordDungeonClear()
             }

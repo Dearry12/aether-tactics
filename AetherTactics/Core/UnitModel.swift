@@ -5,18 +5,35 @@ enum Team {
     case enemy
 }
 
-enum UnitClass {
-    case vanguard       // Tank / Melee
-    case arcanist       // Ranged / Support
-    case skeletonMinion // Musuh standar
-    case shadowAssassin // Musuh cepat, high damage, HP rendah
-    case necroMage      // Musuh ranged magic (Range 3)
-    case golemBoss      // Final Boss Lantai 5
+enum UnitClass: String, CaseIterable {
+    case vanguard = "Vanguard"
+    case arcanist = "Arcanist"
+    case shadowblade = "Shadowblade"
+    case skeletonMinion = "Skeleton"
+    case shadowAssassin = "Assassin"
+    case necroMage = "Necromancer"
+    case golemBoss = "Overlord Golem"
 }
 
 enum ActiveSkillSlot {
     case skill1
     case skill2
+}
+
+enum RunRelic: String, CaseIterable, Equatable {
+    case vampiricFang = "Vampiric Fang"
+    case chronoBoots = "Chrono Boots"
+    case aetherLens = "Aether Lens"
+    case ironHeart = "Iron Heart"
+    
+    var description: String {
+        switch self {
+        case .vampiricFang: return "Heroes heal +12 HP whenever they defeat an enemy."
+        case .chronoBoots: return "Party starts every floor with +1 Bonus AP."
+        case .aetherLens: return "Flanking Crits deal +50% DMG (up from +35%)."
+        case .ironHeart: return "Grants +25 Max HP immediately to all heroes."
+        }
+    }
 }
 
 final class UnitModel: Identifiable {
@@ -28,96 +45,26 @@ final class UnitModel: Identifiable {
     
     var maxHP: Int
     var currentHP: Int
-    
-    // Sistem Simpan AP (AP Banking)
-    let maxAP: Int = 5
-    let apPerTurn: Int = 3
+    var maxAP: Int = 5
     var currentAP: Int
-    
     var attackRange: Int
     var attackDamage: Int
     
-    // Sistem Level Up & Progression
+    // Progression & Skill Tree
     var level: Int = 1
     var currentXP: Int = 0
-    let xpThreshold: Int = 100
     var pendingLevelUps: Int = 0
     var hasUnlockedSkill2: Bool = false
     var hasUnlockedPassive: Bool = false
     
     var isAlive: Bool { currentHP > 0 }
+    var xpThreshold: Int { level * 100 }
     
-    var roleTag: String {
-        switch unitClass {
-        case .vanguard: return "MELEE TANK"
-        case .arcanist: return "RANGED MAGE"
-        case .skeletonMinion: return "SKELETON"
-        case .shadowAssassin: return "ASSASSIN"
-        case .necroMage: return "NECROMANCER"
-        case .golemBoss: return "OVERLORD BOSS"
-        }
+    var turnAPGain: Int {
+        return unitClass == .shadowblade ? 4 : 3
     }
     
-    func skillTitle(slot: ActiveSkillSlot) -> String {
-        switch (unitClass, slot) {
-        case (.vanguard, .skill1): return "SHIELD BASH (2 AP)"
-        case (.vanguard, .skill2): return "IRON CLEAVE (2 AP)"
-        case (.arcanist, .skill1): return "AETHER MEND (2 AP)"
-        case (.arcanist, .skill2): return "CHAIN BOLT (2 AP)"
-        default: return ""
-        }
-    }
-    
-    func skillRange(slot: ActiveSkillSlot) -> Int {
-        switch (unitClass, slot) {
-        case (.vanguard, .skill1): return 1
-        case (.vanguard, .skill2): return 1
-        case (.arcanist, .skill1): return 4
-        case (.arcanist, .skill2): return 4
-        default: return 0
-        }
-    }
-    
-    func skillDescription(slot: ActiveSkillSlot) -> String {
-        switch (unitClass, slot) {
-        case (.vanguard, .skill1):
-            return "Range 1: Deals 25 DMG & knocks foe back 1 tile (+20 DMG into wall/trap)."
-        case (.vanguard, .skill2):
-            return "Range 1 AoE: Strikes ALL adjacent foes for \(attackDamage) DMG & heals +15 HP."
-        case (.arcanist, .skill1):
-            return "Range 4: Restores +35 HP to any ally within 4 tiles."
-        case (.arcanist, .skill2):
-            return "Range 4 Chain: Deals \(attackDamage + 10) DMG & arcs 25 DMG to 1 nearby foe."
-        default:
-            return ""
-        }
-    }
-    
-    var statUpgradePreview: String {
-        switch unitClass {
-        case .vanguard: return "+30 Max HP & +8 ATK"
-        case .arcanist: return "+12 ATK & +15 Max HP"
-        default: return ""
-        }
-    }
-    
-    var skill2UnlockPreview: String {
-        switch unitClass {
-        case .vanguard: return "Unlock IRON CLEAVE (AoE + Heal)"
-        case .arcanist: return "Unlock CHAIN BOLT (2-Target Arc)"
-        default: return ""
-        }
-    }
-    
-    var passiveUnlockPreview: String {
-        switch unitClass {
-        case .vanguard: return "THORNS ARMOR: Reflects 12 DMG to melee attackers"
-        case .arcanist: return "AETHER SIPHON: Gains +1 AP upon defeating an enemy"
-        default: return ""
-        }
-    }
-    
-    init(name: String, team: Team, unitClass: UnitClass, coord: GridCoord, maxHP: Int, initialAP: Int = 3, attackRange: Int, attackDamage: Int) {
+    init(name: String, team: Team, unitClass: UnitClass, coord: GridCoord, maxHP: Int, initialAP: Int, attackRange: Int, attackDamage: Int) {
         self.name = name
         self.team = team
         self.unitClass = unitClass
@@ -127,6 +74,27 @@ final class UnitModel: Identifiable {
         self.currentAP = min(maxAP, initialAP)
         self.attackRange = attackRange
         self.attackDamage = attackDamage
+    }
+    
+    static func createHero(_ heroClass: UnitClass, at coord: GridCoord) -> UnitModel {
+        switch heroClass {
+        case .vanguard:
+            return UnitModel(name: "Vanguard", team: .player, unitClass: .vanguard, coord: coord, maxHP: 130, initialAP: 3, attackRange: 1, attackDamage: 30)
+        case .arcanist:
+            return UnitModel(name: "Arcanist", team: .player, unitClass: .arcanist, coord: coord, maxHP: 85, initialAP: 3, attackRange: 3, attackDamage: 35)
+        case .shadowblade:
+            return UnitModel(name: "Shadowblade", team: .player, unitClass: .shadowblade, coord: coord, maxHP: 95, initialAP: 4, attackRange: 1, attackDamage: 34)
+        default:
+            return UnitModel(name: "Vanguard", team: .player, unitClass: .vanguard, coord: coord, maxHP: 130, initialAP: 3, attackRange: 1, attackDamage: 30)
+        }
+    }
+    
+    func regenerateTurnAP() {
+        currentAP = min(maxAP, currentAP + turnAPGain)
+    }
+    
+    func resetFloorAP(bonusAP: Int = 0) {
+        currentAP = min(maxAP, turnAPGain + bonusAP)
     }
     
     func gainXP(_ amount: Int) {
@@ -139,38 +107,104 @@ final class UnitModel: Identifiable {
         }
     }
     
+    // MARK: - Skill Metadata
+    func skillTitle(slot: ActiveSkillSlot) -> String {
+        switch (unitClass, slot) {
+        case (.vanguard, .skill1): return "BASH (2 AP)"
+        case (.vanguard, .skill2): return "CLEAVE (2 AP)"
+        case (.arcanist, .skill1): return "MEND (2 AP)"
+        case (.arcanist, .skill2): return "BOLT (2 AP)"
+        case (.shadowblade, .skill1): return "BLINK (2 AP)"
+        case (.shadowblade, .skill2): return "FAN (2 AP)"
+        default: return "SKILL"
+        }
+    }
+    
+    func skillDescription(slot: ActiveSkillSlot) -> String {
+        switch (unitClass, slot) {
+        case (.vanguard, .skill1):
+            return "Shield Bash (2 AP): 25 DMG & knockback 1 tile (45 DMG if slammed into wall)."
+        case (.vanguard, .skill2):
+            return "Iron Cleave (2 AP): Hits ALL adjacent enemies for \(attackDamage) DMG & heals +15 HP."
+        case (.arcanist, .skill1):
+            return "Aether Mend (2 AP): Restores +35 HP to an ally within 3 tiles."
+        case (.arcanist, .skill2):
+            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG lightning that arcs 25 DMG to a 2nd foe."
+        case (.shadowblade, .skill1):
+            return "Shadow Blink (2 AP): Teleport to an empty tile up to 3 spaces away & gain +12 next ATK."
+        case (.shadowblade, .skill2):
+            return "Venom Fan (2 AP): Throws daggers hitting ALL enemies within 2 tiles for \(attackDamage - 6) DMG."
+        default:
+            return ""
+        }
+    }
+    
+    func skillRange(slot: ActiveSkillSlot) -> Int {
+        switch (unitClass, slot) {
+        case (.vanguard, .skill1): return 1
+        case (.vanguard, .skill2): return 1
+        case (.arcanist, .skill1): return 3
+        case (.arcanist, .skill2): return 3
+        case (.shadowblade, .skill1): return 3
+        case (.shadowblade, .skill2): return 2
+        default: return 1
+        }
+    }
+    
+    // MARK: - Level-Up Upgrade Options
+    var statUpgradePreview: String {
+        switch unitClass {
+        case .vanguard: return "+30 Max HP & +8 ATK"
+        case .arcanist: return "+18 Max HP & +12 ATK"
+        case .shadowblade: return "+20 Max HP & +11 ATK"
+        default: return "+20 Max HP & +10 ATK"
+        }
+    }
+    
+    var skill2UnlockPreview: String {
+        switch unitClass {
+        case .vanguard: return "Unlock IRON CLEAVE (AoE Slash + Self Heal)"
+        case .arcanist: return "Unlock CHAIN BOLT (2-Target Lightning)"
+        case .shadowblade: return "Unlock VENOM FAN (Range-2 AoE Daggers)"
+        default: return "Unlock Skill 2"
+        }
+    }
+    
+    var passiveUnlockPreview: String {
+        switch unitClass {
+        case .vanguard: return "Passive: THORNS (Reflect 12 DMG when hit)"
+        case .arcanist: return "Passive: SIPHON (+1 AP on every kill)"
+        case .shadowblade: return "Passive: EXECUTIONER (+25% DMG vs <50% HP)"
+        default: return "Unlock Passive"
+        }
+    }
+    
     func applyStatUpgrade() {
-        if unitClass == .vanguard {
+        switch unitClass {
+        case .vanguard:
             maxHP += 30
             currentHP = min(maxHP, currentHP + 30)
             attackDamage += 8
-        } else if unitClass == .arcanist {
+        case .arcanist:
+            maxHP += 18
+            currentHP = min(maxHP, currentHP + 18)
             attackDamage += 12
-            maxHP += 15
-            currentHP = min(maxHP, currentHP + 15)
+        case .shadowblade:
+            maxHP += 20
+            currentHP = min(maxHP, currentHP + 20)
+            attackDamage += 11
+        default: break
         }
         pendingLevelUps = max(0, pendingLevelUps - 1)
     }
     
     func applySkill2Unlock() {
         hasUnlockedSkill2 = true
-        maxHP += 10
-        currentHP = min(maxHP, currentHP + 10)
         pendingLevelUps = max(0, pendingLevelUps - 1)
     }
     
     func applyPassiveUnlock() {
         hasUnlockedPassive = true
-        maxHP += 10
-        currentHP = min(maxHP, currentHP + 10)
         pendingLevelUps = max(0, pendingLevelUps - 1)
-    }
-    
-    func regenerateTurnAP() {
-        currentAP = min(maxAP, currentAP + apPerTurn)
-    }
-    
-    func resetFloorAP() {
-        currentAP = apPerTurn
     }
 }
