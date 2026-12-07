@@ -2,7 +2,8 @@ import SpriteKit
 
 final class TileNode: SKShapeNode {
     let coord: GridCoord
-    private let featureBadge = SKShapeNode()
+    private let tileSize: CGFloat
+    private let featureLayer = SKNode()
     private let costLabel = SKLabelNode(fontNamed: "AvenirNext-Heavy")
     
     enum HighlightState {
@@ -20,6 +21,7 @@ final class TileNode: SKShapeNode {
     
     init(coord: GridCoord, size: CGFloat) {
         self.coord = coord
+        self.tileSize = size
         super.init()
         
         let rect = CGRect(x: -size / 2, y: -size / 2, width: size, height: size)
@@ -27,13 +29,12 @@ final class TileNode: SKShapeNode {
         self.lineWidth = 2.0
         self.strokeColor = SKColor(white: 1.0, alpha: 0.25)
         
-        featureBadge.isHidden = true
-        featureBadge.zPosition = 2
-        addChild(featureBadge)
+        featureLayer.zPosition = 2
+        addChild(featureLayer)
         
         costLabel.fontSize = 13
         costLabel.verticalAlignmentMode = .center
-        costLabel.zPosition = 3
+        costLabel.zPosition = 4
         costLabel.isHidden = true
         addChild(costLabel)
         
@@ -45,9 +46,9 @@ final class TileNode: SKShapeNode {
     }
     
     func setHighlight(_ state: HighlightState) {
-        featureBadge.removeAllActions()
-        featureBadge.setScale(1.0)
-        featureBadge.isHidden = true
+        featureLayer.removeAllChildren()
+        featureLayer.removeAllActions()
+        featureLayer.setScale(1.0)
         costLabel.isHidden = true
         self.lineWidth = 2.0
         
@@ -56,7 +57,7 @@ final class TileNode: SKShapeNode {
             let isEven = (coord.x + coord.y) % 2 == 0
             self.fillColor = isEven ? SKColor(red: 0.10, green: 0.12, blue: 0.18, alpha: 1.0)
                                     : SKColor(red: 0.14, green: 0.17, blue: 0.24, alpha: 1.0)
-            self.strokeColor = SKColor(white: 1.0, alpha: 0.22)
+            self.strokeColor = SKColor(white: 1.0, alpha: 0.20)
             
         case .selected:
             self.fillColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.55)
@@ -86,42 +87,143 @@ final class TileNode: SKShapeNode {
             self.strokeColor = SKColor(red: 0.80, green: 0.50, blue: 1.0, alpha: 0.95)
             
         case .obstacle:
-            self.fillColor = SKColor(red: 0.28, green: 0.30, blue: 0.36, alpha: 1.0)
-            self.strokeColor = SKColor(white: 0.5, alpha: 0.4)
+            // Pilar Batu 3D Berlapis dengan Retakan
+            self.fillColor = SKColor(red: 0.18, green: 0.20, blue: 0.25, alpha: 1.0)
+            self.strokeColor = SKColor(white: 0.45, alpha: 0.5)
+            buildStonePillarGraphic()
             
         case .chest:
-            self.fillColor = SKColor(red: 0.24, green: 0.20, blue: 0.10, alpha: 1.0)
+            // Peti Harta Mahoni dengan Bingkai & Kunci Emas
+            self.fillColor = SKColor(red: 0.22, green: 0.18, blue: 0.10, alpha: 1.0)
             self.strokeColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 0.9)
-            featureBadge.path = CGPath(roundedRect: CGRect(x: -9, y: -7, width: 18, height: 14), cornerWidth: 3, cornerHeight: 3, transform: nil)
-            featureBadge.fillColor = SKColor(red: 1.0, green: 0.80, blue: 0.20, alpha: 1.0)
-            featureBadge.strokeColor = .white
-            featureBadge.lineWidth = 1.2
-            featureBadge.isHidden = false
-            featureBadge.run(SKAction.repeatForever(SKAction.sequence([SKAction.scale(to: 1.15, duration: 0.6), SKAction.scale(to: 0.95, duration: 0.6)])))
+            buildTreasureChestGraphic()
+            featureLayer.run(SKAction.repeatForever(SKAction.sequence([
+                SKAction.scale(to: 1.12, duration: 0.65),
+                SKAction.scale(to: 0.96, duration: 0.65)
+            ])))
             
         case .trap:
-            self.fillColor = SKColor(red: 0.25, green: 0.11, blue: 0.12, alpha: 1.0)
-            self.strokeColor = SKColor(red: 0.95, green: 0.40, blue: 0.20, alpha: 0.7)
-            let diamond = CGMutablePath()
-            diamond.move(to: CGPoint(x: 0, y: 8))
-            diamond.addLine(to: CGPoint(x: 8, y: 0))
-            diamond.addLine(to: CGPoint(x: 0, y: -8))
-            diamond.addLine(to: CGPoint(x: -8, y: 0))
-            diamond.closeSubpath()
-            featureBadge.path = diamond
-            featureBadge.fillColor = SKColor(red: 0.95, green: 0.45, blue: 0.15, alpha: 0.9)
-            featureBadge.strokeColor = .clear
-            featureBadge.isHidden = false
+            // Pelat Jebakan Besi dengan 4 Mata Duri Tajam
+            self.fillColor = SKColor(red: 0.22, green: 0.10, blue: 0.12, alpha: 1.0)
+            self.strokeColor = SKColor(red: 0.95, green: 0.40, blue: 0.20, alpha: 0.75)
+            buildSpikeTrapGraphic()
             
         case .shrine:
-            self.fillColor = SKColor(red: 0.08, green: 0.22, blue: 0.30, alpha: 1.0)
+            // Altar Rune & Kristal Aether Melayang
+            self.fillColor = SKColor(red: 0.07, green: 0.20, blue: 0.28, alpha: 1.0)
             self.strokeColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.95)
-            featureBadge.path = CGPath(ellipseIn: CGRect(x: -8, y: -8, width: 16, height: 16), transform: nil)
-            featureBadge.fillColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 0.9)
-            featureBadge.strokeColor = .white
-            featureBadge.lineWidth = 1.2
-            featureBadge.isHidden = false
-            featureBadge.run(SKAction.repeatForever(SKAction.sequence([SKAction.scale(to: 1.18, duration: 0.5), SKAction.scale(to: 0.92, duration: 0.5)])))
+            buildAetherShrineGraphic()
+            featureLayer.run(SKAction.repeatForever(SKAction.sequence([
+                SKAction.scale(to: 1.14, duration: 0.55),
+                SKAction.scale(to: 0.94, duration: 0.55)
+            ])))
         }
+    }
+    
+    // MARK: - Procedural Tile Props
+    private func buildStonePillarGraphic() {
+        let w = tileSize * 0.74
+        let h = tileSize * 0.74
+        
+        // Sisi bawah pilar (efek ketinggian 3D)
+        let baseBlock = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 5)
+        baseBlock.fillColor = SKColor(red: 0.24, green: 0.27, blue: 0.34, alpha: 1.0)
+        baseBlock.strokeColor = SKColor(red: 0.42, green: 0.46, blue: 0.55, alpha: 0.8)
+        baseBlock.lineWidth = 1.5
+        baseBlock.position = CGPoint(x: 0, y: -1.5)
+        featureLayer.addChild(baseBlock)
+        
+        // Permukaan atas pilar
+        let topCap = SKShapeNode(rectOf: CGSize(width: w * 0.76, height: h * 0.76), cornerRadius: 4)
+        topCap.fillColor = SKColor(red: 0.34, green: 0.38, blue: 0.46, alpha: 1.0)
+        topCap.strokeColor = SKColor(white: 0.75, alpha: 0.45)
+        topCap.lineWidth = 1.2
+        topCap.position = CGPoint(x: 0, y: 2.0)
+        featureLayer.addChild(topCap)
+        
+        // Garis retakan batu
+        let crack = CGMutablePath()
+        crack.move(to: CGPoint(x: -w * 0.22, y: h * 0.18))
+        crack.addLine(to: CGPoint(x: 0, y: 0))
+        crack.addLine(to: CGPoint(x: w * 0.18, y: -h * 0.16))
+        let crackNode = SKShapeNode(path: crack)
+        crackNode.strokeColor = SKColor(red: 0.14, green: 0.16, blue: 0.20, alpha: 0.85)
+        crackNode.lineWidth = 1.5
+        topCap.addChild(crackNode)
+    }
+    
+    private func buildTreasureChestGraphic() {
+        let w = tileSize * 0.56
+        let h = tileSize * 0.44
+        
+        // Badan peti kayu mahoni
+        let box = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 3)
+        box.fillColor = SKColor(red: 0.58, green: 0.30, blue: 0.12, alpha: 1.0)
+        box.strokeColor = SKColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
+        box.lineWidth = 2.0
+        featureLayer.addChild(box)
+        
+        // Sabuk tutup peti
+        let lidLine = SKShapeNode(rectOf: CGSize(width: w, height: 2.2))
+        lidLine.fillColor = SKColor(red: 1.0, green: 0.82, blue: 0.22, alpha: 1.0)
+        lidLine.strokeColor = .clear
+        lidLine.position = CGPoint(x: 0, y: 2)
+        box.addChild(lidLine)
+        
+        // Gembok emas di tengah
+        let lock = SKShapeNode(rectOf: CGSize(width: 5.5, height: 6.5), cornerRadius: 1.5)
+        lock.fillColor = .white
+        lock.strokeColor = SKColor(red: 1.0, green: 0.75, blue: 0.10, alpha: 1.0)
+        lock.lineWidth = 1.2
+        lock.position = CGPoint(x: 0, y: 1.5)
+        box.addChild(lock)
+    }
+    
+    private func buildSpikeTrapGraphic() {
+        let plate = SKShapeNode(rectOf: CGSize(width: tileSize * 0.58, height: tileSize * 0.58), cornerRadius: 4)
+        plate.fillColor = SKColor(red: 0.16, green: 0.14, blue: 0.18, alpha: 0.9)
+        plate.strokeColor = SKColor(red: 0.95, green: 0.42, blue: 0.18, alpha: 0.85)
+        plate.lineWidth = 1.2
+        featureLayer.addChild(plate)
+        
+        // 4 mata duri logam
+        let offsets: [CGPoint] = [
+            CGPoint(x: -7, y: 7), CGPoint(x: 7, y: 7),
+            CGPoint(x: -7, y: -7), CGPoint(x: 7, y: -7)
+        ]
+        for pt in offsets {
+            let spike = CGMutablePath()
+            spike.move(to: CGPoint(x: pt.x, y: pt.y + 4.5))
+            spike.addLine(to: CGPoint(x: pt.x + 3.5, y: pt.y - 3.5))
+            spike.addLine(to: CGPoint(x: pt.x - 3.5, y: pt.y - 3.5))
+            spike.closeSubpath()
+            
+            let spikeNode = SKShapeNode(path: spike)
+            spikeNode.fillColor = SKColor(red: 0.95, green: 0.55, blue: 0.25, alpha: 1.0)
+            spikeNode.strokeColor = .white
+            spikeNode.lineWidth = 0.8
+            featureLayer.addChild(spikeNode)
+        }
+    }
+    
+    private func buildAetherShrineGraphic() {
+        let outerRune = SKShapeNode(circleOfRadius: tileSize * 0.28)
+        outerRune.fillColor = SKColor(red: 0.0, green: 0.82, blue: 1.0, alpha: 0.18)
+        outerRune.strokeColor = SKColor(red: 0.0, green: 0.88, blue: 1.0, alpha: 0.95)
+        outerRune.lineWidth = 1.6
+        featureLayer.addChild(outerRune)
+        
+        let diamond = CGMutablePath()
+        diamond.move(to: CGPoint(x: 0, y: 8))
+        diamond.addLine(to: CGPoint(x: 6, y: 0))
+        diamond.addLine(to: CGPoint(x: 0, y: -8))
+        diamond.addLine(to: CGPoint(x: -6, y: 0))
+        diamond.closeSubpath()
+        
+        let crystal = SKShapeNode(path: diamond)
+        crystal.fillColor = .white
+        crystal.strokeColor = SKColor(red: 0.0, green: 0.85, blue: 1.0, alpha: 1.0)
+        crystal.lineWidth = 1.5
+        featureLayer.addChild(crystal)
     }
 }
