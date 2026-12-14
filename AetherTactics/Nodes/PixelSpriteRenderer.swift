@@ -1,490 +1,288 @@
 import SpriteKit
 import UIKit
 
-enum PixelSpriteKey: String {
-    case vanguardIdle1, vanguardIdle2
-    case arcanistIdle1, arcanistIdle2
-    case shadowbladeIdle1, shadowbladeIdle2
-    case skeletonIdle1, skeletonIdle2
-    case assassinIdle1, assassinIdle2
-    case necroIdle1, necroIdle2
-    case golemIdle1, golemIdle2
-    case tilePillar
-    case tileChest
-    case tileTrap
-    case tileShrine
-    case tileWater
-}
-
 final class PixelSpriteRenderer {
     static let shared = PixelSpriteRenderer()
-    private var textureCache: [PixelSpriteKey: SKTexture] = [:]
+    
+    private var frameCache: [UnitClass: [SKTexture]] = [:]
     
     private init() {}
     
-    func texture(for key: PixelSpriteKey) -> SKTexture {
-        if let cached = textureCache[key] {
-            return cached
-        }
-        let tex = buildTexture(from: pixelRows(for: key))
-        tex.filteringMode = .nearest
-        textureCache[key] = tex
-        return tex
+    func texture(for unitClass: UnitClass) -> SKTexture {
+        return idleFrames(for: unitClass).first ?? SKTexture()
     }
     
     func idleFrames(for unitClass: UnitClass) -> [SKTexture] {
+        if let cached = frameCache[unitClass] {
+            return cached
+        }
+        
+        let frames: [SKTexture]
         switch unitClass {
         case .vanguard:
-            return [texture(for: .vanguardIdle1), texture(for: .vanguardIdle2)]
+            frames = [
+                buildVanguardFrame(bobOffset: 0),
+                buildVanguardFrame(bobOffset: 1)
+            ]
         case .arcanist:
-            return [texture(for: .arcanistIdle1), texture(for: .arcanistIdle2)]
+            frames = [
+                buildArcanistFrame(bobOffset: 0),
+                buildArcanistFrame(bobOffset: 1)
+            ]
         case .shadowblade:
-            return [texture(for: .shadowbladeIdle1), texture(for: .shadowbladeIdle2)]
+            frames = [
+                buildShadowbladeFrame(bobOffset: 0),
+                buildShadowbladeFrame(bobOffset: 1)
+            ]
+        case .chronomancer:
+            frames = [
+                buildChronomancerFrame(bobOffset: 0),
+                buildChronomancerFrame(bobOffset: 1)
+            ]
         case .skeletonMinion:
-            return [texture(for: .skeletonIdle1), texture(for: .skeletonIdle2)]
+            frames = [
+                buildSkeletonFrame(bobOffset: 0),
+                buildSkeletonFrame(bobOffset: 1)
+            ]
         case .shadowAssassin:
-            return [texture(for: .assassinIdle1), texture(for: .assassinIdle2)]
+            frames = [
+                buildShadowAssassinFrame(bobOffset: 0),
+                buildShadowAssassinFrame(bobOffset: 1)
+            ]
         case .necroMage:
-            return [texture(for: .necroIdle1), texture(for: .necroIdle2)]
+            frames = [
+                buildNecroMageFrame(bobOffset: 0),
+                buildNecroMageFrame(bobOffset: 1)
+            ]
         case .golemBoss:
-            return [texture(for: .golemIdle1), texture(for: .golemIdle2)]
+            frames = [
+                buildGolemBossFrame(bobOffset: 0),
+                buildGolemBossFrame(bobOffset: 1)
+            ]
         }
+        
+        frameCache[unitClass] = frames
+        return frames
     }
     
-    private func buildTexture(from rows: [String]) -> SKTexture {
-        let width = 16
-        let height = 16
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        
-        for y in 0..<height {
-            let rowChars = y < rows.count ? Array(rows[y]) : []
-            for x in 0..<width {
-                let symbol = x < rowChars.count ? rowChars[x] : "."
-                let rgba = colorRGBA(for: symbol)
-                let offset = (y * width + x) * 4
-                pixels[offset] = rgba.0
-                pixels[offset + 1] = rgba.1
-                pixels[offset + 2] = rgba.2
-                pixels[offset + 3] = rgba.3
+    // MARK: - Helper Canvas
+    private func renderGrid(_ draw: (_ px: (Int, Int, Int, Int, UIColor) -> Void) -> Void) -> SKTexture {
+        let grid = 16
+        let renderer = UIGraphicsImageRenderer(size: CGSize(width: grid, height: grid))
+        let img = renderer.image { ctx in
+            let cg = ctx.cgContext
+            let px: (Int, Int, Int, Int, UIColor) -> Void = { x, y, w, h, color in
+                color.setFill()
+                cg.fill(CGRect(x: x, y: y, width: w, height: h))
             }
+            draw(px)
         }
-        
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue)
-        let data = Data(pixels)
-        
-        guard let provider = CGDataProvider(data: data as CFData),
-              let cgImage = CGImage(
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: width * 4,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo,
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: false,
-                intent: .defaultIntent
-              ) else {
-            return SKTexture()
-        }
-        
-        return SKTexture(cgImage: cgImage)
+        let tex = SKTexture(image: img)
+        tex.filteringMode = .nearest
+        return tex
     }
     
-    private func colorRGBA(for symbol: Character) -> (UInt8, UInt8, UInt8, UInt8) {
-        switch symbol {
-        case "K": return (18, 20, 30, 255)      // Outline hitam retro
-        case "W": return (255, 255, 255, 255)   // Putih murni
-        case "S": return (192, 208, 226, 255)   // Baja terang
-        case "D": return (92, 108, 138, 255)    // Baja gelap
-        case "B": return (0, 168, 243, 255)     // Biru Vanguard
-        case "C": return (56, 242, 255, 255)    // Cyan Aether
-        case "P": return (139, 76, 246, 255)    // Ungu Arcanist
-        case "L": return (204, 162, 255, 255)   // Lavender terang
-        case "G": return (20, 200, 138, 255)    // Hijau Shadowblade
-        case "M": return (128, 248, 198, 255)   // Mint terang
-        case "R": return (232, 46, 62, 255)     // Merah musuh
-        case "O": return (255, 126, 28, 255)    // Oranye magma
-        case "Y": return (255, 214, 56, 255)    // Emas
-        case "N": return (236, 228, 210, 255)   // Tulang / gading
-        case "U": return (126, 70, 36, 255)     // Kayu / cokelat
-        case "E": return (38, 44, 68, 255)      // Bayangan dalam
-        default:  return (0, 0, 0, 0)           // Transparan
+    // MARK: - Hero Sprites
+    private func buildVanguardFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let steel = UIColor(red: 0.72, green: 0.82, blue: 0.92, alpha: 1.0)
+            let darkSteel = UIColor(red: 0.36, green: 0.46, blue: 0.60, alpha: 1.0)
+            let cyan = UIColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            let gold = UIColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+            
+            // Plume & Helmet
+            px(7, 1 + bobOffset, 2, 1, cyan)
+            px(5, 2 + bobOffset, 6, 4, steel)
+            px(6, 3 + bobOffset, 4, 2, cyan)
+            
+            // Armor Torso
+            px(4, 6 + bobOffset, 8, 6, steel)
+            px(6, 7 + bobOffset, 4, 3, darkSteel)
+            px(7, 8 + bobOffset, 2, 2, gold)
+            
+            // Boots
+            px(5, 12 + bobOffset, 2, 3, darkSteel)
+            px(9, 12 + bobOffset, 2, 3, darkSteel)
+            
+            // Tower Shield (Left) & Broadsword (Right)
+            px(2, 5 + bobOffset, 2, 7, cyan)
+            px(13, 3 + bobOffset, 1, 8, .white)
+            px(12, 9 + bobOffset, 3, 1, gold)
         }
     }
     
-    private func pixelRows(for key: PixelSpriteKey) -> [String] {
-        switch key {
-        case .vanguardIdle1:
-            return [
-                ".....KKKKKK.....",
-                "....KBBBBBBK....",
-                "...KBSSSSSSBK...",
-                "...KBSKKKKBSK...",
-                "...KBSCWWCBSK...",
-                "....KSSSSSSK....",
-                "..KKKBBBBBBKKK..",
-                ".KYYKBBBBBBKSWK.",
-                ".KYBKBBBBBBKSWK.",
-                ".KYBKBYYYYBKSWK.",
-                ".KYBKBBBBBBKSWK.",
-                "..KKKBBBBBBKKK..",
-                "....KDDKKDDK....",
-                "....KDD..DDK....",
-                "...KSSK..KSSK...",
-                "...KKKK..KKKK..."
-            ]
-        case .vanguardIdle2:
-            return [
-                "................",
-                ".....KKKKKK.....",
-                "....KBBBBBBK....",
-                "...KBSSSSSSBK...",
-                "...KBSKKKKBSK...",
-                "...KBSCWWCBSK...",
-                "....KSSSSSSK....",
-                "..KKKBBBBBBKKK..",
-                ".KYYKBBBBBBKSWK.",
-                ".KYBKBBBBBBKSWK.",
-                ".KYBKBYYYYBKSWK.",
-                ".KYBKBBBBBBKSWK.",
-                "..KKKBBBBBBKKK..",
-                "....KDDKKDDK....",
-                "...KSSK..KSSK...",
-                "...KKKK..KKKK..."
-            ]
-        case .arcanistIdle1:
-            return [
-                ".......KK.......",
-                "......KPPK......",
-                ".....KPLLPK.....",
-                "....KPPLPPPK....",
-                "...KPPPPPPPPK...",
-                "..KKYYYYYYYYKK..",
-                "....KEEEEEEEK...",
-                "....KECWWCEK....",
-                "....KEEEEEEK....",
-                "..KKKPPPPPPKKK..",
-                ".KCCKPLLLLPKPPK.",
-                ".KCCKPPPPPPKPPK.",
-                "..UUKPPPPPPKKK..",
-                "..UUKPPPPPPK....",
-                "..UUKPP..PPK....",
-                "..KKKKKKKKKK...."
-            ]
-        case .arcanistIdle2:
-            return [
-                ".......KK.......",
-                "......KPPK......",
-                ".....KPLLPK.....",
-                "....KPPLPPPK....",
-                "...KPPPPPPPPK...",
-                "..KKYYYYYYYYKK..",
-                "....KEEEEEEEK...",
-                "....KECWWCEK....",
-                ".KW.KEEEEEEK....",
-                "KWWWKPPPPPPKKK..",
-                ".KCCKPLLLLPKPPK.",
-                ".KCCKPPPPPPKPPK.",
-                "..UUKPPPPPPKKK..",
-                "..UUKPPPPPPK....",
-                "..UUKPP..PPK....",
-                "..KKKKKKKKKK...."
-            ]
-        case .shadowbladeIdle1:
-            return [
-                ".....KKKKKK.....",
-                "....KGGGGGGK....",
-                "...KGMGGGGMGK...",
-                "...KGEEKKGEGK...",
-                "...KGEMWWMEGK...",
-                "....KGGGGGGK....",
-                "..KKKGGGGGGKKK..",
-                ".KSSKGMGGMGKSSK.",
-                ".KWSKGYYYYGKWSK.",
-                "..KKKGGGGGGKKK..",
-                "....KGGGGGGK....",
-                "....KEEEEEEEK...",
-                "....KEE..EEK....",
-                "....KGG..GGK....",
-                "...KGGK..KGGK...",
-                "...KKKK..KKKK..."
-            ]
-        case .shadowbladeIdle2:
-            return [
-                "................",
-                ".....KKKKKK.....",
-                "....KGGGGGGK....",
-                "...KGMGGGGMGK...",
-                "...KGEEKKGEGK...",
-                "...KGEMWWMEGK...",
-                "....KGGGGGGK....",
-                "..KKKGGGGGGKKK..",
-                ".KWSKGMGGMGKWSK.",
-                ".KSSKGYYYYGKSSK.",
-                "..KKKGGGGGGKKK..",
-                "....KGGGGGGK....",
-                "....KEE..EEK....",
-                "....KGG..GGK....",
-                "...KGGK..KGGK...",
-                "...KKKK..KKKK..."
-            ]
-        case .skeletonIdle1:
-            return [
-                ".....KKKKKK.....",
-                "....KNNNNNNK....",
-                "...KNNNNNNNNK...",
-                "...KNRRKKRRNK...",
-                "...KNNNKKNNNK...",
-                "....KNNNNNNK....",
-                ".....KNKKNK.....",
-                "...KKRRRRRRKK...",
-                "..KRRKNNNNKRRK..",
-                "..KRRKNNNNKSSK..",
-                "...KKKNNNNKWSK..",
-                ".....KNNNNKSSK..",
-                ".....KN..NK.....",
-                "....KNN..NNK....",
-                "....KNN..NNK....",
-                "....KKKK.KKKK..."
-            ]
-        case .skeletonIdle2:
-            return [
-                "................",
-                ".....KKKKKK.....",
-                "....KNNNNNNK....",
-                "...KNNNNNNNNK...",
-                "...KNRRKKRRNK...",
-                "...KNNNKKNNNK...",
-                "....KNNNNNNK....",
-                ".....KNKKNK.....",
-                "...KKRRRRRRKK...",
-                "..KRRKNNNNKSSK..",
-                "..KRRKNNNNKWSK..",
-                "...KKKNNNNKSSK..",
-                ".....KNNNNK.....",
-                "....KNN..NNK....",
-                "....KNN..NNK....",
-                "....KKKK.KKKK..."
-            ]
-        case .assassinIdle1:
-            return [
-                ".....KKKKKK.....",
-                "....KRRRRRRK....",
-                "...KROORROORK...",
-                "...KREEEEEERK...",
-                "...KREYWEYERK...",
-                "....KRRRRRRK....",
-                "..KKKEEEEEEKKK..",
-                ".KSSKRRRRRRKSSK.",
-                ".KRRKEEEEEERKRRK",
-                "..KKKRRRRRRKKK..",
-                "....KEEEEEEK....",
-                "....KRR..RRK....",
-                "....KEE..EEK....",
-                "...KRRK..KRRK...",
-                "...KKKK..KKKK...",
-                "................"
-            ]
-        case .assassinIdle2:
-            return [
-                "................",
-                ".....KKKKKK.....",
-                "....KRRRRRRK....",
-                "...KROORROORK...",
-                "...KREEEEEERK...",
-                "...KREYWEYERK...",
-                "....KRRRRRRK....",
-                "..KKKEEEEEEKKK..",
-                ".KRRKRRRRRRKRRK.",
-                ".KSSKEEEEEERKSSK",
-                "..KKKRRRRRRKKK..",
-                "....KEEEEEEK....",
-                "....KRR..RRK....",
-                "...KRRK..KRRK...",
-                "...KKKK..KKKK...",
-                "................"
-            ]
-        case .necroIdle1:
-            return [
-                ".....KKKKKK.....",
-                "....KPPPPPPK....",
-                "...KPPEEEEPPK...",
-                "...KPEGMGMEPK...",
-                "...KPEEEEEEPK...",
-                "....KPPPPPPK....",
-                "..KKKPPPPPPKKK..",
-                ".KGGKPYYYYPKPPK.",
-                ".KMMKPPPPPPKPPK.",
-                "..NNKPPPPPPKKK..",
-                "..NNKPPPPPPK....",
-                "..NNKPPPPPPK....",
-                "..NNKPP..PPK....",
-                "..KKKKKKKKKK....",
-                "................",
-                "................"
-            ]
-        case .necroIdle2:
-            return [
-                ".....KKKKKK.....",
-                "....KPPPPPPK....",
-                "...KPPEEEEPPK...",
-                "...KPEGMGMEPK...",
-                "...KPEEEEEEPK...",
-                "....KPPPPPPK....",
-                ".KMK.PPPPPPKKK..",
-                "KMWMKPYYYYPKPPK.",
-                ".KGGKPPPPPPKPPK.",
-                "..NNKPPPPPPKKK..",
-                "..NNKPPPPPPK....",
-                "..NNKPPPPPPK....",
-                "..NNKPP..PPK....",
-                "..KKKKKKKKKK....",
-                "................",
-                "................"
-            ]
-        case .golemIdle1:
-            return [
-                "..KK..KKKK..KK..",
-                ".KYYKKRRRRKKYYK.",
-                ".KYRRRRRRRRRRYK.",
-                "KRRRRKOOOOOKRRRK",
-                "KRRRRKOWWWOKRRRK",
-                "KRRRRKOOOOOKRRRK",
-                "KRRRRRRRRRRRRRRK",
-                "KKKRRRRRRRRRRKKK",
-                "KDDKRRYYYYRRKDDK",
-                "KDDKRRYYYYRRKDDK",
-                "KDDKRRRRRRRRKDDK",
-                "KKKKRRRRRRRRKKKK",
-                "...KRRKKKKRRK...",
-                "..KRRK....KRRK..",
-                ".KDDDK....KDDDK.",
-                ".KKKKK....KKKKK."
-            ]
-        case .golemIdle2:
-            return [
-                "................",
-                "..KK..KKKK..KK..",
-                ".KYYKKRRRRKKYYK.",
-                ".KYRRRRRRRRRRYK.",
-                "KRRRRKOOOOOKRRRK",
-                "KRRRRKOWWWOKRRRK",
-                "KRRRRKOOOOOKRRRK",
-                "KRRRRRRRRRRRRRRK",
-                "KKKRRRRRRRRRRKKK",
-                "KDDKRRYYYYRRKDDK",
-                "KDDKRRYYYYRRKDDK",
-                "KDDKRRRRRRRRKDDK",
-                "KKKKRRRRRRRRKKKK",
-                "..KRRK....KRRK..",
-                ".KDDDK....KDDDK.",
-                ".KKKKK....KKKKK."
-            ]
-        case .tilePillar:
-            return [
-                "..KKKKKKKKKKKK..",
-                ".KSSSSSSSSSSSSK.",
-                ".KSWWWWWWWWWWWK.",
-                ".KSSSSSSSSSSSSK.",
-                "..KKDDDDDDDDKK..",
-                "...KDDDDDDDDK...",
-                "...KDDKDDDDDK...",
-                "...KDDDKDDDDK...",
-                "...KDDDDKDDDK...",
-                "...KDDDDDDDDK...",
-                "...KDDDDKDDDK...",
-                "..KKDDDDDDDDKK..",
-                ".KDDDDDDDDDDDDK.",
-                ".KSSSSSSSSSSSSK.",
-                ".KKKKKKKKKKKKKK.",
-                "................"
-            ]
-        case .tileChest:
-            return [
-                "................",
-                "................",
-                "..KKKKKKKKKKKK..",
-                ".KYYYYYYYYYYYYK.",
-                ".KYUUUUUUUUUUYK.",
-                ".KYUUUUUUUUUUYK.",
-                ".KYYYYYWWYYYYYK.",
-                ".KYYYYYWWYYYYYK.",
-                ".KYUUUUUUUUUUYK.",
-                ".KYUUUUUUUUUUYK.",
-                ".KYUUUUUUUUUUYK.",
-                ".KYYYYYYYYYYYYK.",
-                "..KKKKKKKKKKKK..",
-                "................",
-                "................",
-                "................"
-            ]
-        case .tileTrap:
-            return [
-                "................",
-                ".KKKKKKKKKKKKKK.",
-                ".KDDDDDDDDDDDDK.",
-                ".KDDWDDDDDDWDDK.",
-                ".KDWSWDDDDWSWDK.",
-                ".KDDDDDDDDDDDDK.",
-                ".KDDDDDDDDDDDDK.",
-                ".KDDWDDDDDDWDDK.",
-                ".KDWSWDDDDWSWDK.",
-                ".KDDDDDDDDDDDDK.",
-                ".KKKKKKKKKKKKKK.",
-                "................",
-                "................",
-                "................",
-                "................",
-                "................"
-            ]
-        case .tileShrine:
-            return [
-                ".......KK.......",
-                "......KCCK......",
-                ".....KCWWCK.....",
-                "....KCWWWWCK....",
-                "...KCWWCCWWCK...",
-                "....KCWWWWCK....",
-                ".....KCWWCK.....",
-                "......KCCK......",
-                ".......KK.......",
-                "....KKKKKKKK....",
-                "...KDDDDDDDDK...",
-                "..KSSSSSSSSSSK..",
-                "..KKKKKKKKKKKK..",
-                "................",
-                "................",
-                "................"
-            ]
-        case .tileWater:
-            return [
-                "................",
-                "................",
-                "..BBBB....BBBB..",
-                ".BCCCCB..BCCCCB.",
-                "................",
-                "....BBBB....BBBB",
-                "...BCCCCB..BCCCB",
-                "................",
-                "..BBBB....BBBB..",
-                ".BCCCCB..BCCCCB.",
-                "................",
-                "....BBBB....BBBB",
-                "...BCCCCB..BCCCB",
-                "................",
-                "................",
-                "................"
-            ]
+    private func buildArcanistFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let violet = UIColor(red: 0.56, green: 0.26, blue: 0.92, alpha: 1.0)
+            let darkViolet = UIColor(red: 0.34, green: 0.14, blue: 0.62, alpha: 1.0)
+            let cyan = UIColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            let staffWood = UIColor(red: 0.76, green: 0.56, blue: 0.32, alpha: 1.0)
+            
+            // Wizard Hat
+            px(7, 1 + bobOffset, 2, 1, violet)
+            px(6, 2 + bobOffset, 4, 1, violet)
+            px(4, 3 + bobOffset, 8, 2, violet)
+            
+            // Face & Glowing Eyes
+            px(5, 5 + bobOffset, 6, 2, darkViolet)
+            px(6, 5 + bobOffset, 4, 1, cyan)
+            
+            // Robe
+            px(4, 7 + bobOffset, 8, 6, violet)
+            px(7, 7 + bobOffset, 2, 6, darkViolet)
+            px(5, 13 + bobOffset, 6, 2, darkViolet)
+            
+            // Aether Staff (Left)
+            px(2, 5 + bobOffset, 1, 10, staffWood)
+            px(1, 4 + bobOffset, 3, 2, .white)
+            px(2, 3 + bobOffset, 1, 1, cyan)
+        }
+    }
+    
+    private func buildShadowbladeFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let emerald = UIColor(red: 0.12, green: 0.78, blue: 0.48, alpha: 1.0)
+            let darkGreen = UIColor(red: 0.08, green: 0.46, blue: 0.30, alpha: 1.0)
+            let cyan = UIColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            let gold = UIColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+            let blade = UIColor(white: 0.88, alpha: 1.0)
+            
+            // Ninja Hood & Visor
+            px(5, 2 + bobOffset, 6, 4, emerald)
+            px(6, 4 + bobOffset, 4, 1, cyan)
+            
+            // Tunic & Gold Sash
+            px(4, 6 + bobOffset, 8, 6, emerald)
+            px(5, 9 + bobOffset, 6, 1, gold)
+            px(6, 7 + bobOffset, 4, 2, darkGreen)
+            
+            // Legs
+            px(5, 12 + bobOffset, 2, 3, darkGreen)
+            px(9, 12 + bobOffset, 2, 3, darkGreen)
+            
+            // Twin Daggers
+            px(2, 7 + bobOffset, 2, 1, blade)
+            px(12, 7 + bobOffset, 2, 1, blade)
+        }
+    }
+    
+    private func buildChronomancerFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let robe = UIColor(red: 0.14, green: 0.42, blue: 0.78, alpha: 1.0)
+            let gold = UIColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+            let cyan = UIColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            
+            // Hood & Visor
+            px(5, 2 + bobOffset, 6, 4, robe)
+            px(6, 3 + bobOffset, 4, 2, cyan)
+            
+            // Robe & Gold Trim
+            px(4, 6 + bobOffset, 8, 7, robe)
+            px(7, 6 + bobOffset, 2, 7, gold)
+            px(5, 13 + bobOffset, 2, 2, gold)
+            px(9, 13 + bobOffset, 2, 2, gold)
+            
+            // Hourglass Staff (Right)
+            px(13, 3 + bobOffset, 1, 11, gold)
+            px(12, 2 + bobOffset, 3, 2, cyan)
+            px(12, 5 + bobOffset, 3, 1, gold)
+        }
+    }
+    
+    // MARK: - Enemy & Boss Sprites
+    private func buildSkeletonFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let bone = UIColor(white: 0.90, alpha: 1.0)
+            let shade = UIColor(white: 0.65, alpha: 1.0)
+            let crimson = UIColor(red: 0.90, green: 0.20, blue: 0.24, alpha: 1.0)
+            
+            // Skull
+            px(5, 2 + bobOffset, 6, 4, bone)
+            px(6, 4 + bobOffset, 1, 1, crimson)
+            px(9, 4 + bobOffset, 1, 1, crimson)
+            
+            // Pauldrons & Ribcage
+            px(3, 6 + bobOffset, 2, 3, crimson)
+            px(11, 6 + bobOffset, 2, 3, crimson)
+            px(5, 6 + bobOffset, 6, 5, bone)
+            px(6, 7 + bobOffset, 4, 1, shade)
+            px(6, 9 + bobOffset, 4, 1, shade)
+            
+            // Legs & Shield
+            px(5, 11 + bobOffset, 2, 4, bone)
+            px(9, 11 + bobOffset, 2, 4, bone)
+            px(12, 8 + bobOffset, 2, 3, shade)
+        }
+    }
+    
+    private func buildShadowAssassinFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let crimson = UIColor(red: 0.86, green: 0.16, blue: 0.22, alpha: 1.0)
+            let darkRed = UIColor(red: 0.42, green: 0.08, blue: 0.12, alpha: 1.0)
+            let gold = UIColor(red: 1.0, green: 0.78, blue: 0.28, alpha: 1.0)
+            
+            // Cowl & Headband
+            px(5, 2 + bobOffset, 6, 4, crimson)
+            px(5, 3 + bobOffset, 6, 1, gold)
+            px(6, 4 + bobOffset, 4, 1, darkRed)
+            
+            // Stealth Armor
+            px(4, 6 + bobOffset, 8, 6, crimson)
+            px(6, 6 + bobOffset, 4, 6, darkRed)
+            
+            // Boots & Blades
+            px(5, 12 + bobOffset, 2, 3, darkRed)
+            px(9, 12 + bobOffset, 2, 3, darkRed)
+            px(2, 7 + bobOffset, 2, 1, gold)
+            px(12, 7 + bobOffset, 2, 1, gold)
+        }
+    }
+    
+    private func buildNecroMageFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let cloak = UIColor(red: 0.24, green: 0.12, blue: 0.32, alpha: 1.0)
+            let trim = UIColor(red: 0.75, green: 0.18, blue: 0.34, alpha: 1.0)
+            let toxic = UIColor(red: 0.18, green: 0.95, blue: 0.58, alpha: 1.0)
+            let bone = UIColor(white: 0.85, alpha: 1.0)
+            
+            // Hood
+            px(5, 2 + bobOffset, 6, 4, cloak)
+            px(6, 4 + bobOffset, 1, 1, toxic)
+            px(9, 4 + bobOffset, 1, 1, toxic)
+            
+            // Robe
+            px(4, 6 + bobOffset, 8, 8, cloak)
+            px(7, 6 + bobOffset, 2, 8, trim)
+            
+            // Soul Staff
+            px(2, 4 + bobOffset, 1, 11, bone)
+            px(1, 3 + bobOffset, 3, 2, toxic)
+        }
+    }
+    
+    private func buildGolemBossFrame(bobOffset: Int) -> SKTexture {
+        return renderGrid { px in
+            let stone = UIColor(red: 0.32, green: 0.36, blue: 0.44, alpha: 1.0)
+            let darkStone = UIColor(red: 0.18, green: 0.20, blue: 0.26, alpha: 1.0)
+            let magma = UIColor(red: 1.0, green: 0.32, blue: 0.22, alpha: 1.0)
+            let gold = UIColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+            
+            // Crown Horns & Head
+            px(4, 1 + bobOffset, 2, 2, gold)
+            px(10, 1 + bobOffset, 2, 2, gold)
+            px(5, 2 + bobOffset, 6, 3, stone)
+            px(6, 3 + bobOffset, 4, 1, magma)
+            
+            // Massive Torso & Molten Core
+            px(2, 5 + bobOffset, 12, 7, stone)
+            px(6, 6 + bobOffset, 4, 4, darkStone)
+            px(7, 7 + bobOffset, 2, 2, magma)
+            
+            // Heavy Fists & Pillars
+            px(1, 6 + bobOffset, 2, 6, darkStone)
+            px(13, 6 + bobOffset, 2, 6, darkStone)
+            px(4, 12 + bobOffset, 3, 3, darkStone)
+            px(9, 12 + bobOffset, 3, 3, darkStone)
         }
     }
 }
-//
-//  PixelSpriteRenderer.swift
-//  AetherTactics
-//
-//  Created by Derry Meiraldy on 12/14/26.
-//
-

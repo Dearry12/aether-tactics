@@ -21,7 +21,7 @@ final class GameScene: SKScene {
         case poison
     }
     
-    var selectedPartyClasses: [UnitClass] = [.vanguard, .arcanist]
+    var selectedPartyClasses: [UnitClass] = [.vanguard, .chronomancer]
     var isOverdriveMode: Bool = false
     var restoredSaveState: SavedRunState?
     
@@ -29,12 +29,17 @@ final class GameScene: SKScene {
     private var activeRelics: [RunRelic] = []
     private var shadowBlinkEmpowerIDs: Set<UUID> = []
     private var flankingRefundUsedIDs: Set<UUID> = []
+    private var shadowWarpRefundUsed: Bool = false
     private var enemyIntents: [UUID: ActiveEnemyIntent] = [:]
     private var spawnPortals: [GridCoord: SKNode] = [:]
     private var hasBossEnraged: Bool = false
     private var isStartingRelicDraft: Bool = false
     
+    // Run Telemetry for Victory Summary
     private var totalTurns: Int = 1
+    private var friendlyFireCount: Int = 0
+    private var resonanceCount: Int = 0
+    private var heroDamageDealt: [UUID: Int] = [:]
     private var finalRunRank: String = "A"
     
     private var gridMap = GridMap(columns: 6, rows: 6)
@@ -134,6 +139,7 @@ final class GameScene: SKScene {
     private var unitPendingUpgrade: UnitModel?
     private let relicOverlay = SKNode()
     private var offeredRelics: [RunRelic] = []
+    private let summaryOverlay = SKNode()
     private var guideOverlay: TacticalGuideNode?
     
     override func didMove(to view: SKView) {
@@ -396,6 +402,10 @@ final class GameScene: SKScene {
         relicOverlay.zPosition = 75
         relicOverlay.isHidden = true
         addChild(relicOverlay)
+        
+        summaryOverlay.zPosition = 80
+        summaryOverlay.isHidden = true
+        addChild(summaryOverlay)
     }
     
     // MARK: - Persistence
@@ -432,10 +442,14 @@ final class GameScene: SKScene {
     private func resumeFromSavedRun(_ saved: SavedRunState) {
         currentFloor = saved.currentFloor
         totalTurns = saved.totalTurns
+        friendlyFireCount = 0
+        resonanceCount = 0
+        heroDamageDealt.removeAll()
         isOverdriveMode = saved.isOverdrive
         activeRelics = saved.activeRelicRaws.compactMap { RunRelic(rawValue: $0) }
         shadowBlinkEmpowerIDs.removeAll()
         flankingRefundUsedIDs.removeAll()
+        shadowWarpRefundUsed = false
         enemyIntents.removeAll()
         units.removeAll()
         
@@ -461,6 +475,11 @@ final class GameScene: SKScene {
         setupFloor(currentFloor, existingMap: saved.savedGrid)
     }
     
+    private func recordHeroDamage(_ hero: UnitModel, amount: Int) {
+        guard hero.team == .player, amount > 0 else { return }
+        heroDamageDealt[hero.id, default: 0] += amount
+    }
+    
     private func triggerMicroHitstop(duration: TimeInterval = 0.045) {
         self.speed = 0.05
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
@@ -479,6 +498,99 @@ final class GameScene: SKScene {
             SKAction.fadeOut(withDuration: duration),
             SKAction.removeFromParent()
         ]))
+    }
+    
+    // MARK: - Run Victory Summary Chronicle
+    private func showRunSummaryOverlay() {
+        summaryOverlay.removeAllChildren()
+        summaryOverlay.isHidden = false
+        
+        let dim = SKShapeNode(rectOf: size)
+        dim.fillColor = SKColor(white: 0.0, alpha: 0.88)
+        dim.strokeColor = .clear
+        dim.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        summaryOverlay.addChild(dim)
+        
+        let cardW = size.width - 42
+        let cardH: CGFloat = 330
+        let modal = SKShapeNode.retroPanel(
+            size: CGSize(width: cardW, height: cardH),
+            fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
+            borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        )
+        modal.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        summaryOverlay.addChild(modal)
+        
+        let header = SKLabelNode(fontNamed: "Menlo-Bold")
+        header.text = "== VICTORY CHRONICLE =="
+        header.fontSize = 14
+        header.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        header.position = CGPoint(x: 0, y: cardH / 2 - 34)
+        header.zPosition = 2
+        modal.addChild(header)
+        
+        let odTag = isOverdriveMode ? " [OVERDRIVE]" : ""
+        let rankLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+        rankLbl.text = "FINAL RANK: \(finalRunRank)\(odTag)"
+        rankLbl.fontSize = 13
+        rankLbl.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+        rankLbl.position = CGPoint(x: 0, y: cardH / 2 - 60)
+        rankLbl.zPosition = 2
+        modal.addChild(rankLbl)
+        
+        let heroes = units.filter { $0.team == .player }
+        let mvp = heroes.max(by: { heroDamageDealt[$0.id, default: 0] < heroDamageDealt[$1.id, default: 0] })
+        let mvpText = mvp != nil
+            ? "\(mvp!.name.uppercased()) (\(heroDamageDealt[mvp!.id, default: 0]) DMG)"
+            : "SQUAD"
+        
+        let rows: [(String, String)] = [
+            ("DUO SYNERGY", activeSynergy.rawValue),
+            ("MVP HERO", mvpText),
+            ("TOTAL TURNS", "\(totalTurns) TURNS"),
+            ("FRIENDLY FIRE", "\(friendlyFireCount) TRIGGERS"),
+            ("RESONANCES", "\(resonanceCount) DETONATED")
+        ]
+        
+        for (idx, row) in rows.enumerated() {
+            let yPos = cardH / 2 - 98 - CGFloat(idx) * 28
+            let kLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+            kLbl.text = row.0 + ":"
+            kLbl.fontSize = 10.5
+            kLbl.fontColor = SKColor(white: 0.78, alpha: 1.0)
+            kLbl.horizontalAlignmentMode = .left
+            kLbl.position = CGPoint(x: -cardW / 2 + 22, y: yPos)
+            kLbl.zPosition = 2
+            modal.addChild(kLbl)
+            
+            let vLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+            vLbl.text = row.1
+            vLbl.fontSize = 10.5
+            vLbl.fontColor = .white
+            vLbl.horizontalAlignmentMode = .right
+            vLbl.position = CGPoint(x: cardW / 2 - 22, y: yPos)
+            vLbl.zPosition = 2
+            modal.addChild(vLbl)
+        }
+        
+        let closeBtn = SKShapeNode.retroPanel(
+            size: CGSize(width: 220, height: 40),
+            fillColor: SKColor(red: 0.0, green: 0.62, blue: 0.88, alpha: 1.0),
+            borderColor: .white,
+            innerBorder: false
+        )
+        closeBtn.position = CGPoint(x: 0, y: -cardH / 2 + 42)
+        closeBtn.zPosition = 2
+        closeBtn.name = "summaryTitleBtn"
+        
+        let btnTxt = SKLabelNode(fontNamed: "Menlo-Bold")
+        btnTxt.text = "▶ RETURN TO TITLE"
+        btnTxt.fontSize = 11.5
+        btnTxt.fontColor = .white
+        btnTxt.verticalAlignmentMode = .center
+        btnTxt.name = "summaryTitleBtn"
+        closeBtn.addChild(btnTxt)
+        modal.addChild(closeBtn)
     }
     
     // MARK: - Spawn Portals & Boss Enrage Mechanics
@@ -623,6 +735,7 @@ final class GameScene: SKScene {
         floorCandidates.shuffle()
         for trapCoord in floorCandidates.prefix(2) {
             gridMap.setTileType(.trap, at: trapCoord)
+            tileNodes[trapCoord]?.setTerrain(.trap)
             tileNodes[trapCoord]?.setHighlight(.trap)
             let tPos = screenPosition(for: trapCoord)
             spawnImpactParticles(at: tPos, color: .orange)
@@ -830,14 +943,18 @@ final class GameScene: SKScene {
     private func startNewRun() {
         currentFloor = 1
         totalTurns = 1
+        friendlyFireCount = 0
+        resonanceCount = 0
+        heroDamageDealt.removeAll()
         activeRelics.removeAll()
         shadowBlinkEmpowerIDs.removeAll()
         flankingRefundUsedIDs.removeAll()
+        shadowWarpRefundUsed = false
         enemyIntents.removeAll()
         units.removeAll()
         
         let hero1Class = selectedPartyClasses.first ?? .vanguard
-        let hero2Class = selectedPartyClasses.count > 1 ? selectedPartyClasses[1] : .arcanist
+        let hero2Class = selectedPartyClasses.count > 1 ? selectedPartyClasses[1] : .chronomancer
         activeSynergy = DuoSynergy.resolve(for: [hero1Class, hero2Class])
         
         let hero1 = UnitModel.createHero(hero1Class, at: GridCoord(x: 1, y: 0))
@@ -865,6 +982,7 @@ final class GameScene: SKScene {
         lastMoveSnapshot = nil
         enemyIntents.removeAll()
         flankingRefundUsedIDs.removeAll()
+        shadowWarpRefundUsed = false
         hasBossEnraged = false
         
         units.removeAll { $0.team == .enemy }
@@ -1002,25 +1120,32 @@ final class GameScene: SKScene {
     
     private func intentLabel(at coord: GridCoord) -> String? {
         for (enemyID, intent) in enemyIntents {
-            if units.contains(where: { $0.id == enemyID && $0.isAlive }) && intent.targetCoords.contains(coord) {
-                return "⚠[\(intent.indexNumber)]-\(intent.damage)"
+            if let enemy = units.first(where: { $0.id == enemyID && $0.isAlive }),
+               intent.targetCoords.contains(coord) {
+                let prefix = enemy.stasisTurns > 0 ? "❄" : "⚠"
+                return "\(prefix)[\(intent.indexNumber)]-\(intent.damage)"
             }
         }
         return nil
     }
     
     private func applyBaseTileVisual(_ node: TileNode, at coord: GridCoord) {
+        let terrain = gridMap.tileType(at: coord)
+        node.setTerrain(terrain)
+        
         if let label = intentLabel(at: coord) {
+            node.setEnemyIntent(label)
             node.setHighlight(.enemyIntent(label: label))
-            return
-        }
-        switch gridMap.tileType(at: coord) {
-        case .floor: node.setHighlight(.normal)
-        case .obstacle: node.setHighlight(.obstacle)
-        case .chest: node.setHighlight(.chest)
-        case .trap: node.setHighlight(.trap)
-        case .shrine: node.setHighlight(.shrine)
-        case .water: node.setHighlight(.water)
+        } else {
+            node.setEnemyIntent(nil)
+            switch terrain {
+            case .floor: node.setHighlight(.normal)
+            case .obstacle: node.setHighlight(.obstacle)
+            case .chest: node.setHighlight(.chest)
+            case .trap: node.setHighlight(.trap)
+            case .shrine: node.setHighlight(.shrine)
+            case .water: node.setHighlight(.water)
+            }
         }
     }
     
@@ -1065,7 +1190,8 @@ final class GameScene: SKScene {
     private func refreshIntentAndThreatVisuals() {
         for enemy in units where enemy.team == .enemy && enemy.isAlive {
             if let intent = enemyIntents[enemy.id], !intent.targetCoords.isEmpty {
-                unitNodes[enemy.id]?.setIntentText("[\(intent.indexNumber)]⚔\(intent.damage)")
+                let tag = enemy.stasisTurns > 0 ? "❄[\(intent.indexNumber)]" : "[\(intent.indexNumber)]⚔\(intent.damage)"
+                unitNodes[enemy.id]?.setIntentText(tag)
             } else {
                 unitNodes[enemy.id]?.setIntentText(nil)
             }
@@ -1091,14 +1217,16 @@ final class GameScene: SKScene {
     
     private func enemyIntelDescription(for enemy: UnitModel) -> String {
         var statusPrefix = ""
-        if enemy.shockTurns > 0 {
+        if enemy.stasisTurns > 0 {
+            statusPrefix = "[❄STASIS: Intent Frozen 1 Turn!] "
+        } else if enemy.shockTurns > 0 {
             statusPrefix = "[⚡SHOCK: +20% DMG, -1 AP] "
         } else if enemy.poisonTurns > 0 {
             statusPrefix = "[☠POISON: 12 DoT — Hit w/ Shock!] "
         }
         
         if let intent = enemyIntents[enemy.id], !intent.targetCoords.isEmpty {
-            return statusPrefix + "TARGET [\(intent.indexNumber)]: Strikes ⚠[\(intent.indexNumber)] for \(intent.damage) DMG! Push/Swap to dodge!"
+            return statusPrefix + "TARGET [\(intent.indexNumber)]: Strikes ⚠[\(intent.indexNumber)] for \(intent.damage) DMG! Push/Warp/Stasis!"
         }
         
         switch enemy.unitClass {
@@ -1287,10 +1415,10 @@ final class GameScene: SKScene {
             } else {
                 phaseLabel.text = "RANK \(finalRunRank) CLEAR!"
                 phaseLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-                actionButtonLabel.text = "TITLE SCREEN"
+                actionButtonLabel.text = "VIEW SUMMARY"
                 unitTitleLabel.text = "QUEST COMPLETE • RANK \(finalRunRank)"
                 unitStatsLabel.text = "Cleared in \(totalTurns) Turns\(isOverdriveMode ? " [OD]" : "")"
-                skillDescLabel.text = "Progress saved! Try Overdrive Mode from Title."
+                skillDescLabel.text = "Tap VIEW SUMMARY to open your Victory Chronicle!"
             }
             
         case .defeat:
@@ -1330,6 +1458,17 @@ final class GameScene: SKScene {
                 SoundEngine.shared.play(.tap)
                 guide.removeFromParent()
                 guideOverlay = nil
+            }
+            return
+        }
+        
+        if !summaryOverlay.isHidden {
+            if tappedNodes.contains(where: { $0.name == "summaryTitleBtn" }) {
+                SoundEngine.shared.play(.tap)
+                SoundEngine.shared.stopAmbientMusic()
+                let menuScene = MainMenuScene(size: self.size)
+                menuScene.scaleMode = .aspectFill
+                view?.presentScene(menuScene, transition: SKTransition.fade(withDuration: 0.30))
             }
             return
         }
@@ -1429,10 +1568,7 @@ final class GameScene: SKScene {
                         showRelicDraftOrProceed()
                     }
                 } else {
-                    SoundEngine.shared.stopAmbientMusic()
-                    let menuScene = MainMenuScene(size: self.size)
-                    menuScene.scaleMode = .aspectFill
-                    view?.presentScene(menuScene, transition: SKTransition.fade(withDuration: 0.30))
+                    showRunSummaryOverlay()
                 }
             } else if currentPhase == .defeat {
                 startNewRun()
@@ -1531,26 +1667,42 @@ final class GameScene: SKScene {
             case (.arcanist, .skill2):
                 if let enemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
                     performChainBolt(caster: unit, primaryTarget: enemy)
+                } else if gridMap.tileType(at: coord) == .water {
+                    performWaterConductStrike(caster: unit, waterCoord: coord, isSkillCast: true)
                 }
             case (.shadowblade, .skill1):
                 performShadowBlink(rogue: unit, to: coord)
             case (.shadowblade, .skill2):
                 performVenomFan(rogue: unit)
+            case (.chronomancer, .skill1):
+                if let enemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
+                    performChronoStasis(caster: unit, target: enemy)
+                }
+            case (.chronomancer, .skill2):
+                if let enemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
+                    performTimeWarp(caster: unit, target: enemy)
+                }
             default: break
             }
             return
         }
         
-        if let unit = selectedUnit, !isSkillMode,
-           actionTargetCoords.contains(coord),
-           let targetEnemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
-            lastMoveSnapshot = nil
-            previewMoveCoord = nil
-            clearAllDamagePreviews()
-            performAttack(attacker: unit, target: targetEnemy) { [weak self] in
-                self?.selectUnit(unit)
+        if let unit = selectedUnit, !isSkillMode, actionTargetCoords.contains(coord) {
+            if let targetEnemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
+                lastMoveSnapshot = nil
+                previewMoveCoord = nil
+                clearAllDamagePreviews()
+                performAttack(attacker: unit, target: targetEnemy) { [weak self] in
+                    self?.selectUnit(unit)
+                }
+                return
+            } else if unit.unitClass == .arcanist && gridMap.tileType(at: coord) == .water {
+                lastMoveSnapshot = nil
+                previewMoveCoord = nil
+                clearAllDamagePreviews()
+                performWaterConductStrike(caster: unit, waterCoord: coord, isSkillCast: false)
+                return
             }
-            return
         }
         
         if let tappedHero = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .player }) {
@@ -1596,8 +1748,9 @@ final class GameScene: SKScene {
         tileNodes[enemy.coord]?.setHighlight(.selected)
         
         if let intent = enemyIntents[enemy.id] {
+            let prefix = enemy.stasisTurns > 0 ? "❄" : "⚠"
             for targetCoord in intent.targetCoords {
-                tileNodes[targetCoord]?.setHighlight(.enemyIntent(label: "⚠[\(intent.indexNumber)]-\(intent.damage)"))
+                tileNodes[targetCoord]?.setHighlight(.enemyIntent(label: "\(prefix)[\(intent.indexNumber)]-\(intent.damage)"))
             }
         }
     }
@@ -1662,6 +1815,9 @@ final class GameScene: SKScene {
                         }
                     }
                 }
+                if unit.unitClass == .arcanist && selectedSkillSlot == .skill2 {
+                    highlightConductiveWaterTargets(for: unit, range: range, isSkill: true)
+                }
             }
             return
         }
@@ -1706,6 +1862,31 @@ final class GameScene: SKScene {
                         isBlinkEmpowered: shadowBlinkEmpowerIDs.contains(unit.id)
                     )
                     unitNodes[enemy.id]?.setDamagePreview(preview.badgeText, isCrit: preview.isFlanking || preview.triggersResonance)
+                }
+            }
+            if unit.unitClass == .arcanist {
+                highlightConductiveWaterTargets(for: unit, range: unit.attackRange, isSkill: false)
+            }
+        }
+    }
+    
+    private func highlightConductiveWaterTargets(for unit: UnitModel, range: Int, isSkill: Bool) {
+        let waterShockDmg = activeSynergy == .aetherFlux ? 25 : 15
+        for x in 0..<gridMap.columns {
+            for y in 0..<gridMap.rows {
+                let c = GridCoord(x: x, y: y)
+                guard gridMap.tileType(at: c) == .water,
+                      unit.coord.manhattanDistance(to: c) <= range,
+                      !units.contains(where: { $0.isAlive && $0.coord == c }) else { continue }
+                
+                let network = gridMap.connectedWaterTiles(from: c)
+                let wetEnemies = units.filter { $0.isAlive && $0.team == .enemy && network.contains($0.coord) }
+                if !wetEnemies.isEmpty {
+                    actionTargetCoords.insert(c)
+                    tileNodes[c]?.setHighlight(isSkill ? .skillRange : .attackRange)
+                    for foe in wetEnemies {
+                        unitNodes[foe.id]?.setDamagePreview("⚡H2O -\(waterShockDmg)", isCrit: true)
+                    }
                 }
             }
         }
@@ -1756,6 +1937,25 @@ final class GameScene: SKScene {
             }
         case (.shadowblade, .skill1):
             delta = GridCoord(x: caster.coord.x - target.coord.x, y: caster.coord.y - target.coord.y)
+        case (.chronomancer, .skill2):
+            let stepX = (caster.coord.x - target.coord.x).signum()
+            let stepY = (caster.coord.y - target.coord.y).signum()
+            let axisDelta = abs(caster.coord.x - target.coord.x) >= abs(caster.coord.y - target.coord.y)
+                ? GridCoord(x: stepX, y: 0)
+                : GridCoord(x: 0, y: stepY)
+            var cursor = target.coord
+            var steps = 0
+            for _ in 0..<2 {
+                let next = GridCoord(x: cursor.x + axisDelta.x, y: cursor.y + axisDelta.y)
+                if next == caster.coord || !gridMap.isWalkable(next) || units.contains(where: { $0.isAlive && $0.id != target.id && $0.coord == next }) {
+                    break
+                }
+                cursor = next
+                steps += 1
+            }
+            if steps > 0 {
+                delta = GridCoord(x: axisDelta.x * steps, y: axisDelta.y * steps)
+            }
         default:
             break
         }
@@ -1804,12 +2004,49 @@ final class GameScene: SKScene {
             let dmg = max(15, unit.attackDamage - 6)
             let resDmg = activeSynergy == .toxicConduit ? 38 : 28
             return target.shockTurns > 0 ? "⚡-\(dmg)+\(resDmg)" : "-\(dmg) PSN"
+        case (.chronomancer, .skill1):
+            return "-24 STASIS"
+        case (.chronomancer, .skill2):
+            return "-25 WARP"
         default:
             return ""
         }
     }
     
     // MARK: - Elemental Status, Water Conductivity & Aether Resonance
+    private func conductShockThroughWater(from originCoord: GridCoord, excludingEnemyID: UUID?, sourceHero: UnitModel) {
+        let waterNetwork = gridMap.connectedWaterTiles(from: originCoord)
+        guard !waterNetwork.isEmpty else { return }
+        
+        let waterShockDmg = activeSynergy == .aetherFlux ? 25 : 15
+        var conductedAny = false
+        
+        for foe in units where foe.isAlive && foe.team == .enemy && foe.id != excludingEnemyID && waterNetwork.contains(foe.coord) {
+            conductedAny = true
+            if foe.poisonTurns > 0 {
+                applyElementalEffect(to: foe, element: .shock, sourceHero: sourceHero)
+            } else {
+                foe.shockTurns = 2
+                foe.currentHP = max(0, foe.currentHP - waterShockDmg)
+                recordHeroDamage(sourceHero, amount: waterShockDmg)
+                if let fNode = unitNodes[foe.id] {
+                    fNode.updateStatsDisplay()
+                    fNode.playHitFlash()
+                    showFloatingText("⚡WATER -\(waterShockDmg)!", color: .cyan, at: fNode.position)
+                }
+                if !foe.isAlive {
+                    handleUnitDefeated(foe, killer: sourceHero)
+                }
+            }
+        }
+        
+        if conductedAny && activeSynergy == .aetherFlux && sourceHero.isAlive {
+            sourceHero.currentAP = min(sourceHero.maxAP, sourceHero.currentAP + 1)
+            unitNodes[sourceHero.id]?.updateStatsDisplay()
+        }
+        checkBossEnrageTrigger()
+    }
+    
     private func applyElementalEffect(to target: UnitModel, element: ElementalTag, sourceHero: UnitModel) {
         guard target.isAlive, target.team == .enemy, let tNode = unitNodes[target.id] else { return }
         let pos = tNode.position
@@ -1817,6 +2054,7 @@ final class GameScene: SKScene {
         if (element == .shock && target.poisonTurns > 0) || (element == .poison && target.shockTurns > 0) {
             target.shockTurns = 0
             target.poisonTurns = 0
+            resonanceCount += 1
             
             let resonanceDmg = activeSynergy == .toxicConduit ? 38 : 28
             SoundEngine.shared.play(.levelUp)
@@ -1831,6 +2069,7 @@ final class GameScene: SKScene {
             let blastTargets = units.filter { $0.isAlive && $0.team == .enemy && $0.coord.manhattanDistance(to: target.coord) <= 1 }
             for foe in blastTargets {
                 foe.currentHP = max(0, foe.currentHP - resonanceDmg)
+                recordHeroDamage(sourceHero, amount: resonanceDmg)
                 if let fNode = unitNodes[foe.id] {
                     fNode.updateStatsDisplay()
                     fNode.playHitFlash()
@@ -1849,23 +2088,7 @@ final class GameScene: SKScene {
             target.shockTurns = 2
             tNode.updateStatsDisplay()
             showFloatingText("⚡SHOCK!", color: SKColor(red: 0.80, green: 0.55, blue: 1.0, alpha: 1.0), at: CGPoint(x: pos.x, y: pos.y + 14))
-            
-            let waterNetwork = gridMap.connectedWaterTiles(from: target.coord)
-            if !waterNetwork.isEmpty {
-                for foe in units where foe.isAlive && foe.team == .enemy && foe.id != target.id && waterNetwork.contains(foe.coord) {
-                    foe.shockTurns = 2
-                    foe.currentHP = max(0, foe.currentHP - 15)
-                    if let fNode = unitNodes[foe.id] {
-                        fNode.updateStatsDisplay()
-                        fNode.playHitFlash()
-                        showFloatingText("⚡WATER -15!", color: .cyan, at: fNode.position)
-                    }
-                    if !foe.isAlive {
-                        handleUnitDefeated(foe, killer: sourceHero)
-                    }
-                }
-                checkBossEnrageTrigger()
-            }
+            conductShockThroughWater(from: target.coord, excludingEnemyID: target.id, sourceHero: sourceHero)
         case .poison:
             target.poisonTurns = 2
             tNode.updateStatsDisplay()
@@ -1948,6 +2171,7 @@ final class GameScene: SKScene {
         if type == .chest && unit.team == .player {
             SoundEngine.shared.play(.buffOrChest)
             gridMap.setTileType(.floor, at: coord)
+            tileNodes[coord]?.setTerrain(.floor)
             tileNodes[coord]?.setHighlight(.normal)
             spawnImpactParticles(at: unitNode.position, color: .yellow)
             spawnShockwaveRing(at: unitNode.position, color: .yellow)
@@ -1962,6 +2186,7 @@ final class GameScene: SKScene {
         } else if type == .shrine && unit.team == .player {
             SoundEngine.shared.play(.heal)
             gridMap.setTileType(.floor, at: coord)
+            tileNodes[coord]?.setTerrain(.floor)
             tileNodes[coord]?.setHighlight(.normal)
             unit.currentHP = min(unit.maxHP, unit.currentHP + 25)
             unit.currentAP = min(unit.maxAP, unit.currentAP + 2)
@@ -1986,6 +2211,10 @@ final class GameScene: SKScene {
                 handleUnitDefeated(unit)
             } else {
                 checkBossEnrageTrigger()
+            }
+        } else if type == .water && unit.team == .enemy && unit.shockTurns > 0 {
+            if let hero = units.first(where: { $0.team == .player && $0.isAlive }) {
+                conductShockThroughWater(from: coord, excludingEnemyID: unit.id, sourceHero: hero)
             }
         }
     }
@@ -2030,6 +2259,35 @@ final class GameScene: SKScene {
             awardXP(to: killer, amount: 55)
         }
         refreshIntentAndThreatVisuals()
+    }
+    
+    // MARK: - Direct Water Terrain Strike (Arcanist)
+    private func performWaterConductStrike(caster: UnitModel, waterCoord: GridCoord, isSkillCast: Bool) {
+        let apCost = isSkillCast ? 2 : caster.basicAttackAPCost
+        guard caster.currentAP >= apCost, let casterNode = unitNodes[caster.id] else { return }
+        
+        isAnimating = true
+        isSkillMode = false
+        clearHighlights()
+        clearAllDamagePreviews()
+        
+        caster.currentAP -= apCost
+        if !isSkillCast {
+            caster.attacksThisTurn += 1
+        }
+        casterNode.updateStatsDisplay()
+        updateHUD()
+        
+        let targetPos = screenPosition(for: waterCoord)
+        SoundEngine.shared.play(.magicBolt)
+        
+        fireMagicProjectile(from: casterNode.position, to: targetPos, color: .cyan) { [weak self] in
+            guard let self = self else { return }
+            self.spawnShockwaveRing(at: targetPos, color: .cyan)
+            self.spawnImpactParticles(at: targetPos, color: .cyan)
+            self.conductShockThroughWater(from: waterCoord, excludingEnemyID: nil, sourceHero: caster)
+            self.finishPlayerSkill(attacker: caster)
+        }
     }
     
     // MARK: - Basic Attack Execution
@@ -2090,6 +2348,7 @@ final class GameScene: SKScene {
             }
             
             target.currentHP = max(0, target.currentHP - finalDamage)
+            self.recordHeroDamage(attacker, amount: finalDamage)
             targetNode.updateStatsDisplay()
             targetNode.playHitFlash()
             self.spawnImpactParticles(at: targetPos, color: flanked ? .yellow : (isRanged ? .purple : .orange))
@@ -2264,6 +2523,7 @@ final class GameScene: SKScene {
                     SoundEngine.shared.triggerHaptic(.heavy)
                     self.triggerMicroHitstop(duration: 0.045)
                     target.currentHP = max(0, target.currentHP - 45)
+                    self.recordHeroDamage(attacker, amount: 45)
                     targetNode.updateStatsDisplay()
                     targetNode.playHitFlash()
                     self.spawnImpactParticles(at: targetNode.position, color: .cyan)
@@ -2282,6 +2542,7 @@ final class GameScene: SKScene {
                     self.triggerMicroHitstop(duration: 0.045)
                     target.currentHP = max(0, target.currentHP - 35)
                     other.currentHP = max(0, other.currentHP - 35)
+                    self.recordHeroDamage(attacker, amount: 70)
                     targetNode.updateStatsDisplay()
                     targetNode.playHitFlash()
                     self.unitNodes[other.id]?.updateStatsDisplay()
@@ -2304,6 +2565,7 @@ final class GameScene: SKScene {
                     self.finishPlayerSkill(attacker: attacker)
                 } else {
                     target.currentHP = max(0, target.currentHP - 25)
+                    self.recordHeroDamage(attacker, amount: 25)
                     targetNode.updateStatsDisplay()
                     targetNode.playHitFlash()
                     self.spawnImpactParticles(at: targetNode.position, color: .cyan)
@@ -2357,6 +2619,7 @@ final class GameScene: SKScene {
         
         for enemy in adjacentEnemies {
             enemy.currentHP = max(0, enemy.currentHP - attacker.attackDamage)
+            recordHeroDamage(attacker, amount: attacker.attackDamage)
             if let eNode = unitNodes[enemy.id] {
                 eNode.updateStatsDisplay()
                 eNode.playHitFlash()
@@ -2422,6 +2685,7 @@ final class GameScene: SKScene {
         
         let mainDmg = caster.attackDamage + 10
         primaryTarget.currentHP = max(0, primaryTarget.currentHP - mainDmg)
+        recordHeroDamage(caster, amount: mainDmg)
         primaryNode.updateStatsDisplay()
         primaryNode.playHitFlash()
         spawnImpactParticles(at: primaryNode.position, color: .purple)
@@ -2464,6 +2728,7 @@ final class GameScene: SKScene {
             spawnLightningArc(from: primaryNode.position, to: secNode.position, color: .cyan)
             let arcDmg = 25
             secondary.currentHP = max(0, secondary.currentHP - arcDmg)
+            recordHeroDamage(caster, amount: arcDmg)
             secNode.updateStatsDisplay()
             secNode.playHitFlash()
             spawnImpactParticles(at: secNode.position, color: .cyan)
@@ -2492,6 +2757,10 @@ final class GameScene: SKScene {
         clearAllDamagePreviews()
         
         rogue.currentAP -= 2
+        if activeSynergy == .shadowWarp && !shadowWarpRefundUsed {
+            shadowWarpRefundUsed = true
+            rogue.currentAP = min(rogue.maxAP, rogue.currentAP + 1)
+        }
         shadowBlinkEmpowerIDs.insert(rogue.id)
         rogueNode.updateStatsDisplay()
         updateHUD()
@@ -2565,6 +2834,7 @@ final class GameScene: SKScene {
         
         for enemy in targets {
             enemy.currentHP = max(0, enemy.currentHP - fanDmg)
+            recordHeroDamage(rogue, amount: fanDmg)
             if let eNode = unitNodes[enemy.id] {
                 eNode.updateStatsDisplay()
                 eNode.playHitFlash()
@@ -2581,6 +2851,129 @@ final class GameScene: SKScene {
         
         run(SKAction.wait(forDuration: 0.25)) { [weak self] in
             self?.finishPlayerSkill(attacker: rogue)
+        }
+    }
+    
+    // MARK: - Chronomancer Skills (Stasis & Time Warp)
+    private func performChronoStasis(caster: UnitModel, target: UnitModel) {
+        guard caster.currentAP >= 2,
+              let casterNode = unitNodes[caster.id],
+              let targetNode = unitNodes[target.id] else { return }
+        
+        SoundEngine.shared.play(.magicBolt)
+        SoundEngine.shared.triggerHaptic(.medium)
+        isAnimating = true
+        isSkillMode = false
+        clearHighlights()
+        clearAllDamagePreviews()
+        
+        caster.currentAP -= 2
+        casterNode.updateStatsDisplay()
+        updateHUD()
+        
+        let gold = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        fireMagicProjectile(from: casterNode.position, to: targetNode.position, color: gold) { [weak self] in
+            guard let self = self else { return }
+            let dmg = 24
+            target.currentHP = max(0, target.currentHP - dmg)
+            self.recordHeroDamage(caster, amount: dmg)
+            target.stasisTurns = 1
+            targetNode.updateStatsDisplay()
+            targetNode.playHitFlash()
+            self.spawnShockwaveRing(at: targetNode.position, color: .cyan)
+            self.spawnImpactParticles(at: targetNode.position, color: gold)
+            self.showFloatingText("❄STASIS -\(dmg)!", color: .cyan, at: targetNode.position, isCrit: true)
+            
+            if self.activeSynergy == .chronoFortress,
+               let lowestAlly = self.units.filter({ $0.team == .player && $0.isAlive }).min(by: { $0.currentHP < $1.currentHP }) {
+                lowestAlly.currentHP = min(lowestAlly.maxHP, lowestAlly.currentHP + 15)
+                if let aNode = self.unitNodes[lowestAlly.id] {
+                    aNode.updateStatsDisplay()
+                    aNode.playHealPulse()
+                    self.showFloatingText("+15 HP", color: .green, at: aNode.position)
+                }
+            }
+            
+            if !target.isAlive {
+                self.handleUnitDefeated(target, killer: caster)
+            } else {
+                self.checkBossEnrageTrigger()
+                if caster.hasUnlockedMastery {
+                    self.applyElementalEffect(to: target, element: .shock, sourceHero: caster)
+                }
+            }
+            self.finishPlayerSkill(attacker: caster)
+        }
+    }
+    
+    private func performTimeWarp(caster: UnitModel, target: UnitModel) {
+        guard caster.currentAP >= 2,
+              let casterNode = unitNodes[caster.id],
+              let targetNode = unitNodes[target.id] else { return }
+        
+        SoundEngine.shared.play(.magicBolt)
+        SoundEngine.shared.triggerHaptic(.medium)
+        isAnimating = true
+        isSkillMode = false
+        clearHighlights()
+        clearAllDamagePreviews()
+        
+        caster.currentAP -= 2
+        if activeSynergy == .shadowWarp && !shadowWarpRefundUsed {
+            shadowWarpRefundUsed = true
+            caster.currentAP = min(caster.maxAP, caster.currentAP + 1)
+        }
+        casterNode.updateStatsDisplay()
+        updateHUD()
+        
+        let dmg = 25
+        target.currentHP = max(0, target.currentHP - dmg)
+        recordHeroDamage(caster, amount: dmg)
+        targetNode.updateStatsDisplay()
+        targetNode.playHitFlash()
+        spawnImpactParticles(at: targetNode.position, color: .cyan)
+        showFloatingText("-\(dmg) WARP!", color: .cyan, at: targetNode.position, isCrit: true)
+        
+        if !target.isAlive {
+            handleUnitDefeated(target, killer: caster)
+            finishPlayerSkill(attacker: caster)
+            return
+        }
+        
+        checkBossEnrageTrigger()
+        
+        let stepX = (caster.coord.x - target.coord.x).signum()
+        let stepY = (caster.coord.y - target.coord.y).signum()
+        let axisDelta = abs(caster.coord.x - target.coord.x) >= abs(caster.coord.y - target.coord.y)
+            ? GridCoord(x: stepX, y: 0)
+            : GridCoord(x: 0, y: stepY)
+        
+        var cursor = target.coord
+        var steps = 0
+        for _ in 0..<2 {
+            let next = GridCoord(x: cursor.x + axisDelta.x, y: cursor.y + axisDelta.y)
+            if next == caster.coord || !gridMap.isWalkable(next) || units.contains(where: { $0.isAlive && $0.id != target.id && $0.coord == next }) {
+                break
+            }
+            cursor = next
+            steps += 1
+        }
+        
+        if steps > 0 {
+            let dx = axisDelta.x * steps
+            let dy = axisDelta.y * steps
+            target.coord = cursor
+            if var intent = enemyIntents[target.id], !intent.isAoE {
+                intent.targetCoords = intent.targetCoords.map { GridCoord(x: $0.x + dx, y: $0.y + dy) }
+                enemyIntents[target.id] = intent
+            }
+            targetNode.run(SKAction.move(to: screenPosition(for: cursor), duration: 0.16)) { [weak self] in
+                guard let self = self else { return }
+                self.triggerTileEffect(at: cursor, for: target)
+                self.finishPlayerSkill(attacker: caster)
+            }
+        } else {
+            finishPlayerSkill(attacker: caster)
         }
     }
     
@@ -2601,7 +2994,7 @@ final class GameScene: SKScene {
         clearSelection()
         currentPhase = .enemyTurn
         
-        // 1. Resolve Spawn Telegraph Portals (Blocked if occupied!)
+        // 1. Resolve Spawn Telegraph Portals
         resolveSpawnPortals()
         if checkWinOrLoseCondition() { return }
         
@@ -2621,14 +3014,23 @@ final class GameScene: SKScene {
         checkBossEnrageTrigger()
         if checkWinOrLoseCondition() { return }
         
-        // 3. Resolve Locked Enemy Intents
+        // 3. Resolve Locked Enemy Intents (Skipped if enemy is in Stasis!)
         let aliveEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         var resolvedAnyIntent = false
+        var preservedStasisIntents: [UUID: ActiveEnemyIntent] = [:]
         
         for enemy in aliveEnemies {
             guard let intent = enemyIntents[enemy.id], !intent.targetCoords.isEmpty else { continue }
-            resolvedAnyIntent = true
             
+            if enemy.stasisTurns > 0 {
+                preservedStasisIntents[enemy.id] = intent
+                if let eNode = unitNodes[enemy.id] {
+                    showFloatingText("❄ STASIS HELD!", color: .cyan, at: eNode.position)
+                }
+                continue
+            }
+            
+            resolvedAnyIntent = true
             for c in intent.targetCoords where gridMap.isValid(c) {
                 let pos = screenPosition(for: c)
                 spawnImpactParticles(at: pos, color: .red)
@@ -2639,6 +3041,9 @@ final class GameScene: SKScene {
                     victim.currentHP = max(0, victim.currentHP - intent.damage)
                     vNode.updateStatsDisplay()
                     vNode.playHitFlash()
+                    if victim.team == .enemy {
+                        friendlyFireCount += 1
+                    }
                     let tag = victim.team == .enemy ? "FRIENDLY FIRE -\(intent.damage)!" : "-\(intent.damage)!"
                     showFloatingText(tag, color: victim.team == .enemy ? .yellow : .red, at: vNode.position, isCrit: true)
                     if !victim.isAlive {
@@ -2655,7 +3060,7 @@ final class GameScene: SKScene {
             checkBossEnrageTrigger()
         }
         
-        enemyIntents.removeAll()
+        enemyIntents = preservedStasisIntents
         clearHighlights()
         if checkWinOrLoseCondition() { return }
         
@@ -2672,9 +3077,10 @@ final class GameScene: SKScene {
             }
         }
         
+        let maxExistingIndex = preservedStasisIntents.values.map { $0.indexNumber }.max() ?? 0
         let delayBeforeMove = resolvedAnyIntent ? 0.45 : 0.15
         run(SKAction.wait(forDuration: delayBeforeMove)) { [weak self] in
-            self?.processNextEnemyMoveAndLock(index: 0, enemies: remainingEnemies, nextIntentIndex: 1)
+            self?.processNextEnemyMoveAndLock(index: 0, enemies: remainingEnemies, nextIntentIndex: maxExistingIndex + 1)
         }
     }
     
@@ -2691,6 +3097,15 @@ final class GameScene: SKScene {
         
         let enemy = enemies[index]
         guard enemy.isAlive else {
+            processNextEnemyMoveAndLock(index: index + 1, enemies: enemies, nextIntentIndex: nextIntentIndex)
+            return
+        }
+        
+        if enemy.stasisTurns > 0 {
+            enemy.stasisTurns -= 1
+            if let frozenIntent = enemyIntents[enemy.id] {
+                unitNodes[enemy.id]?.setIntentText("[\(frozenIntent.indexNumber)]⚔\(frozenIntent.damage)")
+            }
             processNextEnemyMoveAndLock(index: index + 1, enemies: enemies, nextIntentIndex: nextIntentIndex)
             return
         }
@@ -2731,11 +3146,15 @@ final class GameScene: SKScene {
         totalTurns += 1
         lastMoveSnapshot = nil
         flankingRefundUsedIDs.removeAll()
+        shadowWarpRefundUsed = false
         refreshIntentAndThreatVisuals()
         
         for player in units where player.isAlive && player.team == .player {
             let previousAP = player.currentAP
             player.regenerateTurnAP()
+            if player.unitClass == .chronomancer && player.hasUnlockedPassive && totalTurns == 4 {
+                player.currentAP = min(player.maxAP, player.currentAP + 1)
+            }
             
             if let node = unitNodes[player.id] {
                 node.updateStatsDisplay()
@@ -2805,6 +3224,7 @@ final class GameScene: SKScene {
                 finalRunRank = computeFinalRunRank()
                 RunStatsManager.shared.recordDungeonClear(isOverdrive: isOverdriveMode, rank: finalRunRank)
                 RunSaveManager.shared.clearSavedRun()
+                showRunSummaryOverlay()
             }
             
             for hero in units where hero.team == .player && hero.isAlive {

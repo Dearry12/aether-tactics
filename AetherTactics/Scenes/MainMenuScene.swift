@@ -21,7 +21,7 @@ extension SKShapeNode {
 }
 
 final class MainMenuScene: SKScene {
-    private var selectedClasses: [UnitClass] = [.vanguard, .arcanist]
+    private var selectedClasses: [UnitClass] = [.vanguard, .chronomancer]
     private var isOverdriveSelected: Bool = false
     
     private var heroCards: [UnitClass: SKShapeNode] = [:]
@@ -149,31 +149,41 @@ final class MainMenuScene: SKScene {
         prompt.text = "SELECT 2-HERO SQUAD:"
         prompt.fontSize = 11
         prompt.fontColor = .white
-        prompt.position = CGPoint(x: size.width / 2, y: size.height - 210)
+        prompt.position = CGPoint(x: size.width / 2, y: size.height - 208)
         prompt.zPosition = 10
         addChild(prompt)
         
-        let roster: [(UnitClass, String, String)] = [
-            (.vanguard, "VANGUARD [TANK]", "130 HP • Push foes into walls/allies!"),
-            (.arcanist, "ARCANIST [MAGE]", "85 HP  • Rng-3 Shock, Pull & Heal!"),
-            (.shadowblade, "SHADOWBLADE", "95 HP  • 4 AP, Swap & Poison AoE!")
+        let roster: [(UnitClass, String, String, String)] = [
+            (.vanguard, "VANGUARD", "130 HP • TANK", "Push & Wall Slam"),
+            (.arcanist, "ARCANIST", "85 HP • MAGE", "Shock, Pull & Heal"),
+            (.shadowblade, "SHADOWBLADE", "95 HP • 4 AP", "Swap & Poison AoE"),
+            (.chronomancer, "CHRONOMANCER", "85 HP • TIME", "Stasis & 2-Pull")
         ]
         
-        let cardW = size.width - 42
+        let colGap: CGFloat = 10
+        let cardW = (size.width - 42 - colGap) / 2
+        let cardH: CGFloat = 72
+        
         for (index, item) in roster.enumerated() {
-            let yPos = size.height - 252 - CGFloat(index) * 64
+            let col = index % 2
+            let row = index / 2
+            let xPos = col == 0
+                ? (size.width / 2 - cardW / 2 - colGap / 2)
+                : (size.width / 2 + cardW / 2 + colGap / 2)
+            let yPos = size.height - 256 - CGFloat(row) * 80
+            
             let card = SKShapeNode.retroPanel(
-                size: CGSize(width: cardW, height: 54),
+                size: CGSize(width: cardW, height: cardH),
                 fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
                 borderColor: SKColor(white: 1.0, alpha: 0.25)
             )
-            card.position = CGPoint(x: size.width / 2, y: yPos)
+            card.position = CGPoint(x: xPos, y: yPos)
             card.zPosition = 10
             card.name = "heroCard_\(item.0.rawValue)"
             
             let frames = PixelSpriteRenderer.shared.idleFrames(for: item.0)
-            let sprite = SKSpriteNode(texture: frames.first, size: CGSize(width: 34, height: 34))
-            sprite.position = CGPoint(x: -cardW / 2 + 28, y: 0)
+            let sprite = SKSpriteNode(texture: frames.first, size: CGSize(width: 28, height: 28))
+            sprite.position = CGPoint(x: -cardW / 2 + 22, y: 12)
             sprite.zPosition = 2
             sprite.name = card.name
             if frames.count >= 2 {
@@ -183,20 +193,30 @@ final class MainMenuScene: SKScene {
             
             let nameLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             nameLbl.text = item.1
-            nameLbl.fontSize = 12
+            nameLbl.fontSize = 10.2
             nameLbl.fontColor = .white
             nameLbl.horizontalAlignmentMode = .left
-            nameLbl.position = CGPoint(x: -cardW / 2 + 54, y: 6)
+            nameLbl.position = CGPoint(x: -cardW / 2 + 40, y: 14)
             nameLbl.zPosition = 2
             nameLbl.name = card.name
             card.addChild(nameLbl)
             
+            let roleLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+            roleLbl.text = item.2
+            roleLbl.fontSize = 8.4
+            roleLbl.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            roleLbl.horizontalAlignmentMode = .left
+            roleLbl.position = CGPoint(x: -cardW / 2 + 40, y: 1)
+            roleLbl.zPosition = 2
+            roleLbl.name = card.name
+            card.addChild(roleLbl)
+            
             let descLbl = SKLabelNode(fontNamed: "Menlo-Bold")
-            descLbl.text = item.2
-            descLbl.fontSize = 9.5
-            descLbl.fontColor = SKColor(white: 0.80, alpha: 1.0)
+            descLbl.text = item.3
+            descLbl.fontSize = 8.5
+            descLbl.fontColor = SKColor(white: 0.84, alpha: 1.0)
             descLbl.horizontalAlignmentMode = .left
-            descLbl.position = CGPoint(x: -cardW / 2 + 54, y: -12)
+            descLbl.position = CGPoint(x: -cardW / 2 + 12, y: -20)
             descLbl.zPosition = 2
             descLbl.name = card.name
             card.addChild(descLbl)
@@ -207,20 +227,20 @@ final class MainMenuScene: SKScene {
         
         partySummaryLabel.fontSize = 10.5
         partySummaryLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 434)
+        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 394)
         partySummaryLabel.zPosition = 10
         addChild(partySummaryLabel)
         
-        synergySummaryLabel.fontSize = 9.2
+        synergySummaryLabel.fontSize = 9.0
         synergySummaryLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-        synergySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 452)
+        synergySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 412)
         synergySummaryLabel.zPosition = 10
         addChild(synergySummaryLabel)
     }
     
     private func setupOverdriveAndActionButtons() {
         let hasSave = RunSaveManager.shared.loadSavedRun() != nil
-        let baseY: CGFloat = hasSave ? 168 : 146
+        let baseY: CGFloat = hasSave ? 172 : 148
         
         overdriveButton.position = CGPoint(x: size.width / 2, y: baseY)
         overdriveButton.zPosition = 10
