@@ -66,9 +66,12 @@ final class MainMenuScene: SKScene {
     private var isOverdriveSelected: Bool = false
     
     private var heroCards: [UnitClass: SKShapeNode] = [:]
+    private var heroSlotBadges: [UnitClass: SKLabelNode] = [:] // <-- tambahkan di baris ini
+    private var synergyBoxNode: SKShapeNode? // <-- tambahkan di baris ini
     private let partySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-    private let synergySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-    
+    private let synergySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold") // <-- tambahkan baris ini
+
+
     private let overdriveButton = SKShapeNode.retroPanel(
         size: CGSize(width: 268, height: 34),
         fillColor: SKColor(red: 0.14, green: 0.18, blue: 0.26, alpha: 1.0),
@@ -309,6 +312,17 @@ final class MainMenuScene: SKScene {
             
             addChild(card)
             heroCards[item.0] = card
+            let slotBadge = SKLabelNode(fontNamed: "Menlo-Bold")
+            slotBadge.text = ""
+            slotBadge.fontSize = 7.8
+            slotBadge.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+            slotBadge.horizontalAlignmentMode = .right
+            slotBadge.position = CGPoint(x: cardW / 2 - 8, y: cardH / 2 - 14)
+            slotBadge.zPosition = 3
+            slotBadge.name = card.name
+            card.addChild(slotBadge)
+            heroSlotBadges[item.0] = slotBadge
+
         }
         
         let synergyBox = SKShapeNode.retroPanel(
@@ -317,9 +331,11 @@ final class MainMenuScene: SKScene {
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.65),
             innerBorder: false
         )
-        synergyBox.position = CGPoint(x: size.width / 2, y: size.height - 418)
+        synergyBox.position = CGPoint(x: size.width / 2, y: size.height - 428) // <-- ubah dari -418 ke -428
         synergyBox.zPosition = 10
+        synergyBoxNode = synergyBox // <-- tambahkan di baris ini
         addChild(synergyBox)
+
         
         partySummaryLabel.fontSize = 10.2
         partySummaryLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
@@ -404,18 +420,47 @@ final class MainMenuScene: SKScene {
     
     private func updatePartySelectionVisuals() {
         for (heroClass, card) in heroCards {
-            let isSelected = selectedClasses.contains(heroClass)
+            let slotIndex = selectedClasses.firstIndex(of: heroClass)
+            let isSelected = slotIndex != nil
+            card.removeAction(forKey: "selectedPulse")
+
             card.strokeColor = isSelected
                 ? SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
                 : SKColor(white: 1.0, alpha: 0.22)
             card.fillColor = isSelected
                 ? SKColor(red: 0.12, green: 0.19, blue: 0.30, alpha: 1.0)
                 : SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0)
+
+            if let badge = heroSlotBadges[heroClass], let idx = slotIndex {
+                badge.text = "SLOT \(idx + 1)"
+            } else {
+                heroSlotBadges[heroClass]?.text = ""
+            }
+
+            if isSelected {
+                card.setScale(1.02)
+                let pulse = SKAction.repeatForever(SKAction.sequence([
+                    SKAction.scale(to: 1.035, duration: 0.65),
+                    SKAction.scale(to: 1.015, duration: 0.65)
+                ]))
+                card.run(pulse, withKey: "selectedPulse")
+            } else {
+                card.setScale(1.0)
+            }
         }
+
+        if let box = synergyBoxNode {
+            box.run(SKAction.sequence([
+                SKAction.scale(to: 1.03, duration: 0.08),
+                SKAction.scale(to: 1.0, duration: 0.10)
+            ]))
+        }
+
         let names = selectedClasses.map { $0.rawValue.uppercased() }.joined(separator: " + ")
         partySummaryLabel.text = "PARTY: \(names)"
         synergySummaryLabel.text = DuoSynergy.resolve(for: selectedClasses).menuBannerText
     }
+
     
     private func animateButtonTap(_ node: SKNode) {
         node.run(SKAction.sequence([

@@ -204,6 +204,7 @@ final class GameScene: SKScene {
         setupPauseOverlay()
         setupCRTOverlay()
         
+        
         if let saved = restoredSaveState {
             resumeFromSavedRun(saved)
         } else {
@@ -443,7 +444,19 @@ final class GameScene: SKScene {
         actionButtonLabel.name = "actionButton"
         actionButton.addChild(actionButtonLabel)
         addChild(actionButton)
+        layoutActionButtons(buttonsY: buttonsY)
     }
+    
+    // <-- TARUH SETELAH penutup '}' milik setupHUD()
+    private func layoutActionButtons(buttonsY: CGFloat) {
+        let singleButton = skillButton.isHidden
+        actionButton.position = CGPoint(
+            x: singleButton ? size.width / 2 : size.width / 2 + 84,
+            y: buttonsY
+        )
+        skillButton.position = CGPoint(x: size.width / 2 - 84, y: buttonsY)
+    }
+
     
     private func setupSkillTab(_ tab: SKShapeNode, text: String, name: String, xPos: CGFloat, yPos: CGFloat) {
         tab.lineWidth = 1.2
@@ -1275,15 +1288,20 @@ final class GameScene: SKScene {
     }
     
     private func intentLabel(at coord: GridCoord) -> String? {
+        let hasUnitOnTile = units.contains(where: { $0.isAlive && $0.coord == coord })
         for (enemyID, intent) in enemyIntents {
             if let enemy = units.first(where: { $0.id == enemyID && $0.isAlive }),
                intent.targetCoords.contains(coord) {
+                if hasUnitOnTile {
+                    return "[\(intent.indexNumber)]-\(intent.damage)"
+                }
                 let prefix = enemy.stasisTurns > 0 ? "❄" : "⚠"
                 return "\(prefix)[\(intent.indexNumber)]-\(intent.damage)"
             }
         }
         return nil
     }
+
     
     private func applyBaseTileVisual(_ node: TileNode, at coord: GridCoord) {
         let terrain = gridMap.tileType(at: coord)
@@ -1647,6 +1665,10 @@ final class GameScene: SKScene {
             unitStatsLabel.text = "Your party was wiped out"
             skillDescLabel.text = "Tip: Block purple Spawn Portals or shift enemy intents!"
         }
+        
+        let inspectorCardY = gridOrigin.y - 68
+                let buttonsY = inspectorCardY - inspectorCardHeight / 2 - 28
+                layoutActionButtons(buttonsY: buttonsY)
     }
     
     func screenPosition(for coord: GridCoord) -> CGPoint {
