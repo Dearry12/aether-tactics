@@ -60,17 +60,15 @@ extension MainMenuScene {
     }
 }
 
-
 final class MainMenuScene: SKScene {
     private var selectedClasses: [UnitClass] = [.vanguard, .chronomancer]
     private var isOverdriveSelected: Bool = false
     
     private var heroCards: [UnitClass: SKShapeNode] = [:]
-    private var heroSlotBadges: [UnitClass: SKLabelNode] = [:] // <-- tambahkan di baris ini
-    private var synergyBoxNode: SKShapeNode? // <-- tambahkan di baris ini
+    private var heroSlotBadges: [UnitClass: SKLabelNode] = [:]
+    private var synergyBoxNode: SKShapeNode?
     private let partySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-    private let synergySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold") // <-- tambahkan baris ini
-
+    private let synergySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold")
 
     private let overdriveButton = SKShapeNode.retroPanel(
         size: CGSize(width: 268, height: 34),
@@ -312,6 +310,7 @@ final class MainMenuScene: SKScene {
             
             addChild(card)
             heroCards[item.0] = card
+            
             let slotBadge = SKLabelNode(fontNamed: "Menlo-Bold")
             slotBadge.text = ""
             slotBadge.fontSize = 7.8
@@ -322,7 +321,6 @@ final class MainMenuScene: SKScene {
             slotBadge.name = card.name
             card.addChild(slotBadge)
             heroSlotBadges[item.0] = slotBadge
-
         }
         
         let synergyBox = SKShapeNode.retroPanel(
@@ -331,11 +329,10 @@ final class MainMenuScene: SKScene {
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.65),
             innerBorder: false
         )
-        synergyBox.position = CGPoint(x: size.width / 2, y: size.height - 428) // <-- ubah dari -418 ke -428
+        synergyBox.position = CGPoint(x: size.width / 2, y: size.height - 428)
         synergyBox.zPosition = 10
-        synergyBoxNode = synergyBox // <-- tambahkan di baris ini
+        synergyBoxNode = synergyBox
         addChild(synergyBox)
-
         
         partySummaryLabel.fontSize = 10.2
         partySummaryLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
@@ -460,13 +457,19 @@ final class MainMenuScene: SKScene {
         partySummaryLabel.text = "PARTY: \(names)"
         synergySummaryLabel.text = DuoSynergy.resolve(for: selectedClasses).menuBannerText
     }
-
     
     private func animateButtonTap(_ node: SKNode) {
         node.run(SKAction.sequence([
             SKAction.scale(to: 0.96, duration: 0.05),
             SKAction.scale(to: 1.0, duration: 0.08)
         ]))
+    }
+
+    private func shakeLockedButton(_ node: SKNode) {
+        let left = SKAction.moveBy(x: -6, y: 0, duration: 0.04)
+        let right = SKAction.moveBy(x: 12, y: 0, duration: 0.04)
+        let back = SKAction.moveBy(x: -6, y: 0, duration: 0.04)
+        node.run(SKAction.sequence([left, right, back, left, right, back]))
     }
     
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -514,6 +517,7 @@ final class MainMenuScene: SKScene {
                 refreshOverdriveVisuals()
             } else {
                 SoundEngine.shared.triggerHaptic(.error)
+                shakeLockedButton(overdriveButton)
             }
             return
         }

@@ -16,13 +16,9 @@ extension GameScene {
         let halfH = cornerSize * 0.5
 
         let corners: [(CGPoint, CGFloat)] = [
-            // Kiri atas
             (CGPoint(x: boardOrigin.x + halfW, y: boardOrigin.y + boardSize.height - halfH), 0),
-            // Kanan atas
             (CGPoint(x: boardOrigin.x + boardSize.width - halfW, y: boardOrigin.y + boardSize.height - halfH), -.pi / 2),
-            // Kanan bawah
             (CGPoint(x: boardOrigin.x + boardSize.width - halfW, y: boardOrigin.y + halfH), .pi),
-            // Kiri bawah
             (CGPoint(x: boardOrigin.x + halfW, y: boardOrigin.y + halfH), .pi / 2)
         ]
 
@@ -36,7 +32,6 @@ extension GameScene {
         addChild(holder)
     }
 }
-
 
 final class GameScene: SKScene {
     private struct MoveSnapshot {
@@ -204,7 +199,6 @@ final class GameScene: SKScene {
         setupPauseOverlay()
         setupCRTOverlay()
         
-        
         if let saved = restoredSaveState {
             resumeFromSavedRun(saved)
         } else {
@@ -231,11 +225,11 @@ final class GameScene: SKScene {
     private func setupCRTOverlay() {
         let renderer = UIGraphicsImageRenderer(size: size)
         let img = renderer.image { ctx in
-            UIColor(white: 0.0, alpha: 0.14).setFill()
+            UIColor(white: 0.0, alpha: 0.07).setFill()
             var y: CGFloat = 0
             while y < size.height {
-                ctx.fill(CGRect(x: 0, y: y, width: size.width, height: 1.2))
-                y += 3.0
+                ctx.fill(CGRect(x: 0, y: y, width: size.width, height: 1.0))
+                y += 3.5
             }
         }
         let tex = SKTexture(image: img)
@@ -261,8 +255,6 @@ final class GameScene: SKScene {
         )
     }
 
-
-    
     private func setupPathPreviewNode() {
         pathPreviewLine.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.95)
         pathPreviewLine.lineWidth = 3.5
@@ -447,7 +439,6 @@ final class GameScene: SKScene {
         layoutActionButtons(buttonsY: buttonsY)
     }
     
-    // <-- TARUH SETELAH penutup '}' milik setupHUD()
     private func layoutActionButtons(buttonsY: CGFloat) {
         let singleButton = skillButton.isHidden
         actionButton.position = CGPoint(
@@ -456,7 +447,6 @@ final class GameScene: SKScene {
         )
         skillButton.position = CGPoint(x: size.width / 2 - 84, y: buttonsY)
     }
-
     
     private func setupSkillTab(_ tab: SKShapeNode, text: String, name: String, xPos: CGFloat, yPos: CGFloat) {
         tab.lineWidth = 1.2
@@ -1301,7 +1291,6 @@ final class GameScene: SKScene {
         }
         return nil
     }
-
     
     private func applyBaseTileVisual(_ node: TileNode, at coord: GridCoord) {
         let terrain = gridMap.tileType(at: coord)
@@ -1509,6 +1498,10 @@ final class GameScene: SKScene {
                 actionButton.fillColor = SKColor(red: 0.14, green: 0.22, blue: 0.34, alpha: 1.0)
                 actionButton.strokeColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
                 actionButton.alpha = 1.0
+                
+                let inspectorCardY = gridOrigin.y - 68
+                let buttonsY = inspectorCardY - inspectorCardHeight / 2 - 28
+                layoutActionButtons(buttonsY: buttonsY)
                 return
             }
             
@@ -1595,7 +1588,8 @@ final class GameScene: SKScene {
                 }
             } else {
                 configureInspectorPortrait(for: nil)
-                unitTitleLabel.text = "TAP HERO TO ACT • TAP FOE FOR INTEL"
+                let readyCount = readyHeroesCount()
+                unitTitleLabel.text = "TAP HERO TO ACT • READY: \(readyCount)"
                 unitStatsLabel.text = activeSynergy.hudSummary
                 if !spawnPortals.isEmpty {
                     skillDescLabel.text = "PURPLE PORTAL: Stand on portal before End Turn to block spawn (-10 HP)!"
@@ -1667,8 +1661,8 @@ final class GameScene: SKScene {
         }
         
         let inspectorCardY = gridOrigin.y - 68
-                let buttonsY = inspectorCardY - inspectorCardHeight / 2 - 28
-                layoutActionButtons(buttonsY: buttonsY)
+        let buttonsY = inspectorCardY - inspectorCardHeight / 2 - 28
+        layoutActionButtons(buttonsY: buttonsY)
     }
     
     func screenPosition(for coord: GridCoord) -> CGPoint {
@@ -1816,7 +1810,7 @@ final class GameScene: SKScene {
             } else if currentPhase == .defeat {
                 startNewRun()
             } else if currentPhase == .playerTurn {
-                if let unit = selectedUnit, let dest = previewMoveCoord, let cost = reachableTiles[dest] {
+                if let unit = validatedSelectedUnit(), let dest = previewMoveCoord, let cost = reachableTiles[dest] {
                     moveUnit(unit, to: dest, apCost: cost) { [weak self] in
                         if unit.isAlive { self?.selectUnit(unit) }
                         else { self?.clearSelection() }
@@ -1830,13 +1824,13 @@ final class GameScene: SKScene {
         
         guard currentPhase == .playerTurn else { return }
         
-        if tappedNodes.contains(where: { $0.name == "skill1Tab" }), selectedUnit != nil {
+        if tappedNodes.contains(where: { $0.name == "skill1Tab" }), validatedSelectedUnit() != nil {
             SoundEngine.shared.play(.tap)
             selectedSkillSlot = .skill1
             refreshHighlightsForSelectedUnit()
             return
         }
-        if tappedNodes.contains(where: { $0.name == "skill2Tab" }), selectedUnit != nil {
+        if tappedNodes.contains(where: { $0.name == "skill2Tab" }), validatedSelectedUnit() != nil {
             SoundEngine.shared.play(.tap)
             selectedSkillSlot = .skill2
             refreshHighlightsForSelectedUnit()
@@ -1849,7 +1843,7 @@ final class GameScene: SKScene {
                 undoLastMove(snapshot)
                 return
             }
-            if let unit = selectedUnit {
+            if let unit = validatedSelectedUnit() {
                 if previewMoveCoord != nil {
                     previewMoveCoord = nil
                     refreshHighlightsForSelectedUnit()
@@ -1893,7 +1887,7 @@ final class GameScene: SKScene {
     }
     
     private func handleTileTap(at coord: GridCoord) {
-        if let unit = selectedUnit, isSkillMode, actionTargetCoords.contains(coord) {
+        if let unit = validatedSelectedUnit(), isSkillMode, actionTargetCoords.contains(coord) {
             lastMoveSnapshot = nil
             clearAllDamagePreviews()
             switch (unit.unitClass, selectedSkillSlot) {
@@ -1930,7 +1924,7 @@ final class GameScene: SKScene {
             return
         }
         
-        if let unit = selectedUnit, !isSkillMode, actionTargetCoords.contains(coord) {
+        if let unit = validatedSelectedUnit(), !isSkillMode, actionTargetCoords.contains(coord) {
             if let targetEnemy = units.first(where: { $0.coord == coord && $0.isAlive && $0.team == .enemy }) {
                 lastMoveSnapshot = nil
                 previewMoveCoord = nil
@@ -1961,7 +1955,7 @@ final class GameScene: SKScene {
             return
         }
         
-        if let unit = selectedUnit, !isSkillMode, let apCost = reachableTiles[coord] {
+        if let unit = validatedSelectedUnit(), !isSkillMode, let apCost = reachableTiles[coord] {
             SoundEngine.shared.play(.tap)
             if previewMoveCoord == coord {
                 moveUnit(unit, to: coord, apCost: apCost) { [weak self] in
@@ -2015,7 +2009,7 @@ final class GameScene: SKScene {
         reachableTiles.removeAll()
         actionTargetCoords.removeAll()
         
-        guard let unit = selectedUnit else { return }
+        guard let unit = validatedSelectedUnit() else { return }
         tileNodes[unit.coord]?.setHighlight(.selected)
         
         if isSkillMode {
@@ -2558,7 +2552,11 @@ final class GameScene: SKScene {
         let isRanged = attacker.attackRange > 1
         
         let resolveDamage = { [weak self] in
-            guard let self = self else { return }
+            guard let self = self, attacker.isAlive, target.isAlive else {
+                self?.isAnimating = false
+                completion()
+                return
+            }
             
             let hadBlinkEmpower = self.shadowBlinkEmpowerIDs.remove(attacker.id) != nil
             let preview = CombatResolver.previewBasicAttack(
@@ -3501,5 +3499,17 @@ final class GameScene: SKScene {
         for (coord, node) in tileNodes {
             applyBaseTileVisual(node, at: coord)
         }
+    }
+    
+    private func readyHeroesCount() -> Int {
+        units.filter { $0.team == .player && $0.isAlive && $0.currentAP > 0 }.count
+    }
+
+    private func validatedSelectedUnit() -> UnitModel? {
+        guard let unit = selectedUnit, unit.isAlive else {
+            selectedUnit = nil
+            return nil
+        }
+        return unit
     }
 }
