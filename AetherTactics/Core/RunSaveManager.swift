@@ -18,6 +18,7 @@ struct SavedRunState: Codable {
     let isOverdrive: Bool
     let activeRelicRaws: [String]
     let heroes: [SavedHeroData]
+    let savedGrid: GridMap?
 }
 
 final class RunSaveManager {

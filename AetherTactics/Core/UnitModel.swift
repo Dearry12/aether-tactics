@@ -1,11 +1,11 @@
 import Foundation
 
-enum Team {
+enum Team: String, Codable {
     case player
     case enemy
 }
 
-enum UnitClass: String, CaseIterable {
+enum UnitClass: String, CaseIterable, Codable {
     case vanguard = "Vanguard"
     case arcanist = "Arcanist"
     case shadowblade = "Shadowblade"
@@ -20,7 +20,7 @@ enum ActiveSkillSlot {
     case skill2
 }
 
-enum RunRelic: String, CaseIterable, Equatable {
+enum RunRelic: String, CaseIterable, Equatable, Codable {
     case vampiricFang = "Vampiric Fang"
     case chronoBoots = "Chrono Boots"
     case aetherLens = "Aether Lens"
@@ -28,10 +28,10 @@ enum RunRelic: String, CaseIterable, Equatable {
     
     var description: String {
         switch self {
-        case .vampiricFang: return "Heroes heal +12 HP whenever they defeat an enemy."
+        case .vampiricFang: return "Heal +12 HP on every enemy defeated."
         case .chronoBoots: return "Party starts every floor with +1 Bonus AP."
         case .aetherLens: return "Flanking Crits deal +50% DMG (up from +35%)."
-        case .ironHeart: return "Grants +25 Max HP immediately to all heroes."
+        case .ironHeart: return "+25 Max HP immediately to all heroes."
         }
     }
 }
@@ -49,6 +49,7 @@ final class UnitModel: Identifiable {
     var currentAP: Int
     var attackRange: Int
     var attackDamage: Int
+    var attacksThisTurn: Int = 0
     
     // Progression & Skill Tree
     var level: Int = 1
@@ -57,7 +58,7 @@ final class UnitModel: Identifiable {
     var hasUnlockedSkill2: Bool = false
     var hasUnlockedPassive: Bool = false
     
-    // Elemental Status Effects (Tahap 3)
+    // Elemental Status Effects
     var shockTurns: Int = 0
     var poisonTurns: Int = 0
     
@@ -66,6 +67,11 @@ final class UnitModel: Identifiable {
     
     var turnAPGain: Int {
         return unitClass == .shadowblade ? 4 : 3
+    }
+    
+    /// Biaya AP progresif: serangan ke-1 = 1 AP, ke-2 = 2 AP, dst.
+    var basicAttackAPCost: Int {
+        return min(3, attacksThisTurn + 1)
     }
     
     init(name: String, team: Team, unitClass: UnitClass, coord: GridCoord, maxHP: Int, initialAP: Int, attackRange: Int, attackDamage: Int) {
@@ -94,10 +100,12 @@ final class UnitModel: Identifiable {
     }
     
     func regenerateTurnAP() {
+        attacksThisTurn = 0
         currentAP = min(maxAP, currentAP + turnAPGain)
     }
     
     func resetFloorAP(bonusAP: Int = 0) {
+        attacksThisTurn = 0
         currentAP = min(maxAP, turnAPGain + bonusAP)
         shockTurns = 0
         poisonTurns = 0
@@ -120,7 +128,7 @@ final class UnitModel: Identifiable {
         case (.vanguard, .skill2): return "CLEAVE (2 AP)"
         case (.arcanist, .skill1): return "MEND (2 AP)"
         case (.arcanist, .skill2): return "BOLT (2 AP)"
-        case (.shadowblade, .skill1): return "BLINK (2 AP)"
+        case (.shadowblade, .skill1): return "SWAP/BLINK"
         case (.shadowblade, .skill2): return "FAN (2 AP)"
         default: return "SKILL"
         }
@@ -129,17 +137,17 @@ final class UnitModel: Identifiable {
     func skillDescription(slot: ActiveSkillSlot) -> String {
         switch (unitClass, slot) {
         case (.vanguard, .skill1):
-            return "Shield Bash (2 AP): 25 DMG & knockback 1 tile (45 DMG into wall + Shatter)."
+            return "Shield Bash (2 AP): Push 1 tile (25 DMG). Wall/Unit slam = 45/35 DMG!"
         case (.vanguard, .skill2):
-            return "Iron Cleave (2 AP): Hits ALL adjacent foes for \(attackDamage) DMG & heals +15 HP."
+            return "Iron Cleave (2 AP): Hits all adjacent foes (\(attackDamage) DMG) & +15 HP."
         case (.arcanist, .skill1):
-            return "Aether Mend (2 AP): Restores +35 HP to an ally. Basic attacks apply SHOCK!"
+            return "Aether Mend (2 AP): +35 HP to ally. Basic attacks apply SHOCK!"
         case (.arcanist, .skill2):
-            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG + SHOCK (Detonates Poison for Resonance!)."
+            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG + SHOCK + Pulls foe 1 tile!"
         case (.shadowblade, .skill1):
-            return "Shadow Blink (2 AP): Teleport up to 3 tiles; next attack deals +12 DMG & POISON!"
+            return "Shadow Blink (2 AP): Teleport OR Swap with any unit; next hit +12 & POISON!"
         case (.shadowblade, .skill2):
-            return "Venom Fan (2 AP): Range-2 AoE daggers + POISON (Detonates Shock for Resonance!)."
+            return "Venom Fan (2 AP): Range-2 AoE daggers + POISON (Detonates SHOCK!)."
         default:
             return ""
         }
@@ -169,18 +177,18 @@ final class UnitModel: Identifiable {
     
     var skill2UnlockPreview: String {
         switch unitClass {
-        case .vanguard: return "Unlock IRON CLEAVE (AoE Slash + Self Heal)"
-        case .arcanist: return "Unlock CHAIN BOLT (2-Target Shock Lightning)"
-        case .shadowblade: return "Unlock VENOM FAN (Range-2 Poison Daggers)"
+        case .vanguard: return "Unlock IRON CLEAVE (AoE Slash + Heal)"
+        case .arcanist: return "Unlock CHAIN BOLT (2-Target Shock + Pull)"
+        case .shadowblade: return "Unlock VENOM FAN (Range-2 Poison AoE)"
         default: return "Unlock Skill 2"
         }
     }
     
     var passiveUnlockPreview: String {
         switch unitClass {
-        case .vanguard: return "Passive: THORNS (Reflect 12 DMG when hit)"
+        case .vanguard: return "Passive: THORNS (Reflect 12 DMG melee)"
         case .arcanist: return "Passive: SIPHON (+1 AP on every kill)"
-        case .shadowblade: return "Passive: EXECUTIONER (+25% DMG vs <50% HP)"
+        case .shadowblade: return "Passive: EXECUTIONER (+25% vs <50% HP)"
         default: return "Unlock Passive"
         }
     }

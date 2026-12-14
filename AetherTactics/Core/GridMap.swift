@@ -1,14 +1,15 @@
 import Foundation
 
-enum TileType {
+enum TileType: String, Codable {
     case floor
     case obstacle
     case chest
     case trap
-    case shrine // Memulihkan +25 HP & +2 AP saat diinjak hero
+    case shrine
+    case water // Menghantarkan status SHOCK ke seluruh petak air yang terhubung
 }
 
-struct GridMap {
+struct GridMap: Codable {
     let columns: Int
     let rows: Int
     private var tiles: [[TileType]]
@@ -36,5 +37,23 @@ struct GridMap {
     func isWalkable(_ coord: GridCoord) -> Bool {
         guard isValid(coord) else { return false }
         return tileType(at: coord) != .obstacle
+    }
+    
+    /// Mencari seluruh petak air yang terhubung secara ortogonal (BFS)
+    func connectedWaterTiles(from start: GridCoord) -> Set<GridCoord> {
+        guard tileType(at: start) == .water else { return [] }
+        var visited: Set<GridCoord> = [start]
+        var queue: [GridCoord] = [start]
+        var idx = 0
+        
+        while idx < queue.count {
+            let curr = queue[idx]
+            idx += 1
+            for next in curr.neighbors() where !visited.contains(next) && tileType(at: next) == .water {
+                visited.insert(next)
+                queue.append(next)
+            }
+        }
+        return visited
     }
 }
