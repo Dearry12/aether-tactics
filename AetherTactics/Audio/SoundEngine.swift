@@ -22,6 +22,12 @@ enum HapticStyle {
     case error
 }
 
+private enum ChiptuneWave: String {
+    case pulse25
+    case triangle
+    case noise
+}
+
 final class SoundEngine {
     static let shared = SoundEngine()
     
@@ -36,6 +42,7 @@ final class SoundEngine {
     }
     
     private var audioPlayers: [AVAudioPlayer] = []
+    private var wavBufferCache: [String: Data] = [:]
     private var ambientTimer: Timer?
     private var ambientStep: Int = 0
     private var currentMusicTempo: Double = 0
@@ -45,35 +52,30 @@ final class SoundEngine {
         try? AVAudioSession.sharedInstance().setActive(true)
     }
     
-    // MARK: - Haptic Feedback (iOS Tactile Juice)
+    // MARK: - Haptic Feedback
     func triggerHaptic(_ style: HapticStyle) {
         switch style {
         case .light:
-            let gen = UIImpactFeedbackGenerator(style: .light)
-            gen.impactOccurred()
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
         case .medium:
-            let gen = UIImpactFeedbackGenerator(style: .medium)
-            gen.impactOccurred()
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         case .heavy:
-            let gen = UIImpactFeedbackGenerator(style: .heavy)
-            gen.impactOccurred()
+            UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
         case .success:
-            let gen = UINotificationFeedbackGenerator()
-            gen.notificationOccurred(.success)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
         case .error:
-            let gen = UINotificationFeedbackGenerator()
-            gen.notificationOccurred(.error)
+            UINotificationFeedbackGenerator().notificationOccurred(.error)
         }
     }
     
-    // MARK: - Procedural Ambient Synth Loop
+    // MARK: - 8-Bit Chiptune Ambient Loop
     func startAmbientMusic(isBossFloor: Bool) {
         currentMusicTempo = isBossFloor ? 1.35 : 1.0
         guard !isMuted else { return }
         
         ambientTimer?.invalidate()
         ambientStep = 0
-        let interval = isBossFloor ? 0.34 : 0.46
+        let interval = isBossFloor ? 0.24 : 0.34
         
         ambientTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             self?.playNextAmbientNote(isBossFloor: isBossFloor)
@@ -88,87 +90,121 @@ final class SoundEngine {
     private func playNextAmbientNote(isBossFloor: Bool) {
         guard !isMuted else { return }
         
-        // Skala D Minor Pentatonic / Dark Dorian untuk atmosfer dungeon taktis
-        let normalNotes: [Double] = [146.83, 174.61, 220.00, 261.63, 293.66, 220.00, 174.61, 196.00]
-        let bossNotes: [Double] = [110.00, 130.81, 164.81, 110.00, 146.83, 174.61, 164.81, 130.81]
+        // Arpeggio RPG 8-bit dalam tangga nada D-Minor & Boss Ostinato
+        let normalMelody: [Double] = [293.66, 349.23, 440.00, 523.25, 440.00, 349.23, 392.00, 329.63]
+        let normalBass: [Double]   = [146.83, 146.83, 174.61, 174.61, 130.81, 130.81, 110.00, 110.00]
         
-        let scale = isBossFloor ? bossNotes : normalNotes
-        let freq = scale[ambientStep % scale.count]
+        let bossMelody: [Double]   = [220.00, 261.63, 329.63, 220.00, 293.66, 349.23, 329.63, 246.94]
+        let bossBass: [Double]     = [110.00, 110.00, 98.00,  98.00,  87.31,  87.31,  82.41,  82.41]
+        
+        let step = ambientStep % 8
         ambientStep += 1
         
-        playTone(startFreq: freq, endFreq: freq * 0.995, duration: 0.36, volume: 0.055, isSquare: false)
+        let leadFreq = isBossFloor ? bossMelody[step] : normalMelody[step]
+        let bassFreq = isBossFloor ? bossBass[step] : normalBass[step]
+        
+        playTone(startFreq: leadFreq, endFreq: leadFreq, duration: 0.18, volume: 0.045, wave: .pulse25)
+        if step % 2 == 0 {
+            playTone(startFreq: bassFreq, endFreq: bassFreq, duration: 0.28, volume: 0.065, wave: .triangle)
+        }
     }
     
-    // MARK: - Sound Effects (SFX)
+    // MARK: - 8-Bit Sound Effects (SFX)
     func play(_ sfx: GameSFX) {
         switch sfx {
         case .tap:
             triggerHaptic(.light)
-            playTone(startFreq: 620, endFreq: 780, duration: 0.05, volume: 0.16, isSquare: false)
+            playTone(startFreq: 880, endFreq: 1174.66, duration: 0.045, volume: 0.14, wave: .pulse25)
         case .step:
             triggerHaptic(.light)
-            playTone(startFreq: 190, endFreq: 130, duration: 0.045, volume: 0.12, isSquare: false)
+            playTone(startFreq: 240, endFreq: 140, duration: 0.04, volume: 0.11, wave: .noise)
         case .meleeHit:
             triggerHaptic(.medium)
-            playTone(startFreq: 210, endFreq: 68, duration: 0.13, volume: 0.30, isSquare: true)
+            playTone(startFreq: 320, endFreq: 75, duration: 0.12, volume: 0.24, wave: .noise)
         case .magicBolt:
             triggerHaptic(.light)
-            playTone(startFreq: 480, endFreq: 960, duration: 0.16, volume: 0.22, isSquare: false)
+            playTone(startFreq: 520, endFreq: 1040, duration: 0.15, volume: 0.18, wave: .pulse25)
         case .heal:
             triggerHaptic(.success)
-            playTone(startFreq: 440, endFreq: 660, duration: 0.18, volume: 0.20, isSquare: false)
+            playSequence([(523.25, 0.07), (659.25, 0.07), (783.99, 0.11)], volume: 0.18, wave: .triangle)
         case .buffOrChest:
             triggerHaptic(.success)
-            playSequence([(523.25, 0.08), (659.25, 0.08), (783.99, 0.14)], volume: 0.22)
+            playSequence([(587.33, 0.07), (739.99, 0.07), (880.00, 0.13)], volume: 0.20, wave: .pulse25)
         case .trapDamage:
             triggerHaptic(.error)
-            playTone(startFreq: 165, endFreq: 55, duration: 0.20, volume: 0.32, isSquare: true)
+            playTone(startFreq: 190, endFreq: 55, duration: 0.19, volume: 0.26, wave: .noise)
         case .levelUp:
             triggerHaptic(.heavy)
-            playSequence([(440, 0.08), (554.37, 0.08), (659.25, 0.08), (880, 0.20)], volume: 0.25)
+            playSequence([(440.00, 0.07), (554.37, 0.07), (659.25, 0.07), (880.00, 0.18)], volume: 0.22, wave: .pulse25)
         case .victory:
             triggerHaptic(.success)
-            playSequence([(523.25, 0.10), (659.25, 0.10), (783.99, 0.10), (1046.50, 0.26)], volume: 0.26)
+            playSequence([(523.25, 0.09), (659.25, 0.09), (783.99, 0.09), (1046.50, 0.24)], volume: 0.22, wave: .pulse25)
         case .defeat:
             triggerHaptic(.error)
-            playSequence([(329.63, 0.14), (293.66, 0.14), (261.63, 0.14), (196.00, 0.30)], volume: 0.25)
+            playSequence([(329.63, 0.13), (293.66, 0.13), (261.63, 0.13), (196.00, 0.28)], volume: 0.20, wave: .triangle)
         }
     }
     
-    private func playSequence(_ notes: [(Double, Double)], volume: Float) {
+    private func playSequence(_ notes: [(Double, Double)], volume: Float, wave: ChiptuneWave) {
         guard !isMuted else { return }
         var delay: TimeInterval = 0
         for (freq, dur) in notes {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                self?.playTone(startFreq: freq, endFreq: freq, duration: dur, volume: volume, isSquare: false)
+                self?.playTone(startFreq: freq, endFreq: freq, duration: dur, volume: volume, wave: wave)
             }
             delay += dur * 0.85
         }
     }
     
-    private func playTone(startFreq: Double, endFreq: Double, duration: Double, volume: Float, isSquare: Bool) {
+    private func playTone(startFreq: Double, endFreq: Double, duration: Double, volume: Float, wave: ChiptuneWave) {
         guard !isMuted else { return }
-        let sampleRate = 44100.0
-        let frameCount = Int(sampleRate * duration)
-        guard frameCount > 0 else { return }
         
-        var pcmData = Data(capacity: frameCount * 2)
-        var phase = 0.0
+        let cacheKey = "\(wave.rawValue)_\(Int(startFreq))_\(Int(endFreq))_\(Int(duration * 1000))_\(Int(volume * 100))"
+        let wavData: Data
         
-        for i in 0..<frameCount {
-            let progress = Double(i) / Double(frameCount)
-            let currentFreq = startFreq + (endFreq - startFreq) * progress
-            let envelope = Float(1.0 - progress)
+        if let cached = wavBufferCache[cacheKey] {
+            wavData = cached
+        } else {
+            let sampleRate = 22050.0
+            let frameCount = Int(sampleRate * duration)
+            guard frameCount > 0 else { return }
             
-            let rawWave = isSquare ? (sin(phase) >= 0 ? 1.0 : -1.0) : sin(phase)
-            let sample = Float(rawWave) * volume * envelope
-            var intSample = Int16(max(-1.0, min(1.0, sample)) * Float(Int16.max))
+            var pcmData = Data(capacity: frameCount * 2)
+            var phase = 0.0
+            var noiseState: UInt16 = 0xACE1
+            var currentNoiseSample: Double = 1.0
             
-            withUnsafeBytes(of: &intSample) { pcmData.append(contentsOf: $0) }
-            phase += (2.0 * .pi * currentFreq) / sampleRate
+            for i in 0..<frameCount {
+                let progress = Double(i) / Double(frameCount)
+                let currentFreq = startFreq + (endFreq - startFreq) * progress
+                let envelope = Float(1.0 - progress)
+                let normalizedPhase = phase.truncatingRemainder(dividingBy: 1.0)
+                
+                let rawWave: Double
+                switch wave {
+                case .pulse25:
+                    rawWave = normalizedPhase < 0.25 ? 1.0 : -1.0
+                case .triangle:
+                    rawWave = 4.0 * abs(normalizedPhase - 0.5) - 1.0
+                case .noise:
+                    if i % max(1, Int(sampleRate / max(60.0, currentFreq * 8.0))) == 0 {
+                        let bit = ((noiseState >> 0) ^ (noiseState >> 2) ^ (noiseState >> 3) ^ (noiseState >> 5)) & 1
+                        noiseState = (noiseState >> 1) | (bit << 15)
+                        currentNoiseSample = (noiseState & 1) == 1 ? 1.0 : -1.0
+                    }
+                    rawWave = currentNoiseSample
+                }
+                
+                let sample = Float(rawWave) * volume * envelope
+                var intSample = Int16(max(-1.0, min(1.0, sample)) * Float(Int16.max))
+                withUnsafeBytes(of: &intSample) { pcmData.append(contentsOf: $0) }
+                phase += currentFreq / sampleRate
+            }
+            
+            wavData = createWAVData(pcmData: pcmData, sampleRate: Int(sampleRate))
+            wavBufferCache[cacheKey] = wavData
         }
         
-        let wavData = createWAVData(pcmData: pcmData, sampleRate: Int(sampleRate))
         do {
             let player = try AVAudioPlayer(data: wavData)
             player.prepareToPlay()
