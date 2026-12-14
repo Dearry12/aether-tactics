@@ -12,7 +12,7 @@ final class GameScene: SKScene {
         let enemyID: UUID
         let indexNumber: Int
         var targetCoords: [GridCoord]
-        let damage: Int
+        var damage: Int
         let isAoE: Bool
     }
     
@@ -30,6 +30,10 @@ final class GameScene: SKScene {
     private var shadowBlinkEmpowerIDs: Set<UUID> = []
     private var flankingRefundUsedIDs: Set<UUID> = []
     private var enemyIntents: [UUID: ActiveEnemyIntent] = [:]
+    private var spawnPortals: [GridCoord: SKNode] = [:]
+    private var hasBossEnraged: Bool = false
+    private var isStartingRelicDraft: Bool = false
+    
     private var totalTurns: Int = 1
     private var finalRunRank: String = "A"
     
@@ -464,17 +468,166 @@ final class GameScene: SKScene {
         }
     }
     
-    private func triggerResonanceFlash() {
+    private func triggerScreenFlash(color: SKColor, duration: TimeInterval = 0.18) {
         let flash = SKShapeNode(rectOf: size)
-        flash.fillColor = SKColor(red: 1.0, green: 0.94, blue: 0.55, alpha: 0.42)
+        flash.fillColor = color
         flash.strokeColor = .clear
         flash.position = CGPoint(x: size.width / 2, y: size.height / 2)
         flash.zPosition = 55
         addChild(flash)
         flash.run(SKAction.sequence([
-            SKAction.fadeOut(withDuration: 0.18),
+            SKAction.fadeOut(withDuration: duration),
             SKAction.removeFromParent()
         ]))
+    }
+    
+    // MARK: - Spawn Portals & Boss Enrage Mechanics
+    private func spawnTelegraphPortals(count: Int) {
+        var candidates: [GridCoord] = []
+        for x in 0..<gridMap.columns {
+            for y in 2..<gridMap.rows {
+                let c = GridCoord(x: x, y: y)
+                if gridMap.tileType(at: c) == .floor,
+                   spawnPortals[c] == nil,
+                   !units.contains(where: { $0.isAlive && $0.coord == c }) {
+                    candidates.append(c)
+                }
+            }
+        }
+        candidates.shuffle()
+        guard !candidates.isEmpty else { return }
+        
+        SoundEngine.shared.play(.magicBolt)
+        let magenta = SKColor(red: 0.88, green: 0.25, blue: 0.98, alpha: 1.0)
+        
+        for coord in candidates.prefix(count) {
+            let pos = screenPosition(for: coord)
+            let portal = SKShapeNode(rectOf: CGSize(width: tileSize - 10, height: tileSize - 10))
+            portal.fillColor = SKColor(red: 0.55, green: 0.12, blue: 0.72, alpha: 0.42)
+            portal.strokeColor = magenta
+            portal.lineWidth = 2.0
+            portal.position = pos
+            portal.zPosition = 4
+            
+            let lbl = SKLabelNode(fontNamed: "Menlo-Bold")
+            lbl.text = "PORTAL"
+            lbl.fontSize = 8.0
+            lbl.fontColor = .white
+            lbl.verticalAlignmentMode = .center
+            portal.addChild(lbl)
+            
+            let pulse = SKAction.repeatForever(SKAction.sequence([
+                SKAction.fadeAlpha(to: 0.45, duration: 0.35),
+                SKAction.fadeAlpha(to: 1.0, duration: 0.35)
+            ]))
+            portal.run(pulse)
+            
+            addChild(portal)
+            spawnPortals[coord] = portal
+            spawnShockwaveRing(at: pos, color: magenta)
+            showFloatingText("SPAWN PORTAL!", color: magenta, at: pos)
+        }
+    }
+    
+    private func resolveSpawnPortals() {
+        guard !spawnPortals.isEmpty else { return }
+        let entries = spawnPortals
+        for node in entries.values {
+            node.removeFromParent()
+        }
+        spawnPortals.removeAll()
+        
+        let magenta = SKColor(red: 0.88, green: 0.25, blue: 0.98, alpha: 1.0)
+        
+        for (coord, _) in entries {
+            let pos = screenPosition(for: coord)
+            if let blocker = units.first(where: { $0.isAlive && $0.coord == coord }),
+               let bNode = unitNodes[blocker.id] {
+                SoundEngine.shared.play(.trapDamage)
+                blocker.currentHP = max(0, blocker.currentHP - 10)
+                bNode.updateStatsDisplay()
+                bNode.playHitFlash()
+                spawnShockwaveRing(at: pos, color: .cyan)
+                let msg = blocker.team == .player ? "PORTAL BLOCKED -10!" : "CRUSHED -10!"
+                showFloatingText(msg, color: .cyan, at: pos, isCrit: true)
+                if !blocker.isAlive {
+                    handleUnitDefeated(blocker)
+                }
+            } else {
+                SoundEngine.shared.play(.magicBolt)
+                let minion: UnitModel
+                if currentFloor == 3 {
+                    minion = UnitModel(name: "Rift-Skel", team: .enemy, unitClass: .skeletonMinion, coord: coord, maxHP: 75, initialAP: 3, attackRange: 1, attackDamage: 22)
+                } else {
+                    minion = UnitModel(name: "Rift-Blade", team: .enemy, unitClass: .shadowAssassin, coord: coord, maxHP: 65, initialAP: 4, attackRange: 1, attackDamage: 30)
+                }
+                if isOverdriveMode {
+                    minion.maxHP = Int(Double(minion.maxHP) * 1.25)
+                    minion.currentHP = minion.maxHP
+                }
+                units.append(minion)
+                
+                let node = UnitNode(model: minion, tileSize: tileSize)
+                node.position = pos
+                node.zPosition = 10
+                node.alpha = 0
+                addChild(node)
+                unitNodes[minion.id] = node
+                node.run(SKAction.fadeIn(withDuration: 0.20))
+                
+                spawnImpactParticles(at: pos, color: magenta)
+                spawnShockwaveRing(at: pos, color: magenta)
+                showFloatingText("REINFORCEMENT!", color: magenta, at: pos, isCrit: true)
+            }
+        }
+    }
+    
+    private func checkBossEnrageTrigger() {
+        guard !hasBossEnraged,
+              let golem = units.first(where: { $0.team == .enemy && $0.isAlive && $0.unitClass == .golemBoss }),
+              golem.currentHP <= (golem.maxHP / 2) else {
+            return
+        }
+        
+        hasBossEnraged = true
+        golem.attackDamage += 10
+        if var intent = enemyIntents[golem.id] {
+            intent.damage += 10
+            enemyIntents[golem.id] = intent
+            unitNodes[golem.id]?.setIntentText("[\(intent.indexNumber)]⚔\(intent.damage)")
+        }
+        
+        SoundEngine.shared.play(.levelUp)
+        SoundEngine.shared.triggerHaptic(.heavy)
+        triggerMicroHitstop(duration: 0.055)
+        triggerScreenFlash(color: SKColor(red: 0.95, green: 0.18, blue: 0.22, alpha: 0.42))
+        shakeScreen(intensity: 11)
+        
+        if let gNode = unitNodes[golem.id] {
+            gNode.updateStatsDisplay()
+            spawnShockwaveRing(at: gNode.position, color: .red)
+            showFloatingText("BOSS ENRAGED! +10 ATK", color: .red, at: CGPoint(x: gNode.position.x, y: gNode.position.y + 18), isCrit: true)
+        }
+        
+        var floorCandidates: [GridCoord] = []
+        for x in 0..<gridMap.columns {
+            for y in 0..<gridMap.rows {
+                let c = GridCoord(x: x, y: y)
+                if gridMap.tileType(at: c) == .floor,
+                   spawnPortals[c] == nil,
+                   !units.contains(where: { $0.isAlive && $0.coord == c }) {
+                    floorCandidates.append(c)
+                }
+            }
+        }
+        floorCandidates.shuffle()
+        for trapCoord in floorCandidates.prefix(2) {
+            gridMap.setTileType(.trap, at: trapCoord)
+            tileNodes[trapCoord]?.setHighlight(.trap)
+            let tPos = screenPosition(for: trapCoord)
+            spawnImpactParticles(at: tPos, color: .orange)
+            showFloatingText("NEW TRAP!", color: .orange, at: tPos)
+        }
     }
     
     // MARK: - Level Up & Relic Drafting Modals
@@ -562,13 +715,14 @@ final class GameScene: SKScene {
         return true
     }
     
-    private func showRelicDraftOrProceed() {
+    private func showRelicDraftOrProceed(isStartingDraft: Bool = false) {
         let available = RunRelic.allCases.filter { !activeRelics.contains($0) }.shuffled()
         guard available.count >= 2 else {
-            proceedToNextFloorAfterVictory()
+            if !isStartingDraft { proceedToNextFloorAfterVictory() }
             return
         }
         
+        isStartingRelicDraft = isStartingDraft
         SoundEngine.shared.play(.buffOrChest)
         offeredRelics = Array(available.prefix(2))
         relicOverlay.removeAllChildren()
@@ -591,8 +745,8 @@ final class GameScene: SKScene {
         relicOverlay.addChild(modal)
         
         let badge = SKLabelNode(fontNamed: "Menlo-Bold")
-        badge.text = "AETHER VAULT • PICK 1 RELIC"
-        badge.fontSize = 13
+        badge.text = isStartingDraft ? "CHAMPION BOON • PICK 1 RELIC" : "AETHER VAULT • PICK 1 RELIC"
+        badge.fontSize = 12.5
         badge.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
         badge.position = CGPoint(x: 0, y: cardH / 2 - 34)
         badge.zPosition = 2
@@ -626,10 +780,22 @@ final class GameScene: SKScene {
             for hero in units where hero.team == .player && hero.isAlive {
                 hero.maxHP += 25
                 hero.currentHP = min(hero.maxHP, hero.currentHP + 25)
+                unitNodes[hero.id]?.updateStatsDisplay()
+            }
+        } else if relic == .chronoBoots && isStartingRelicDraft {
+            for hero in units where hero.team == .player && hero.isAlive {
+                hero.currentAP = min(hero.maxAP, hero.currentAP + 1)
+                unitNodes[hero.id]?.updateStatsDisplay()
             }
         }
         relicOverlay.isHidden = true
-        proceedToNextFloorAfterVictory()
+        if isStartingRelicDraft {
+            isStartingRelicDraft = false
+            persistCurrentFloorProgress()
+            updateHUD()
+        } else {
+            proceedToNextFloorAfterVictory()
+        }
     }
     
     private func createUpgradeOptionCard(title: String, subtitle: String, name: String, width: CGFloat, fillColor: SKColor, strokeColor: SKColor) -> SKShapeNode {
@@ -679,6 +845,10 @@ final class GameScene: SKScene {
         units = [hero1, hero2]
         
         setupFloor(currentFloor, existingMap: nil)
+        
+        if RunStatsManager.shared.dungeonClears > 0 {
+            showRelicDraftOrProceed(isStartingDraft: true)
+        }
     }
     
     private func setupFloor(_ floorNum: Int, existingMap: GridMap?) {
@@ -687,12 +857,15 @@ final class GameScene: SKScene {
         
         tileNodes.values.forEach { $0.removeFromParent() }
         unitNodes.values.forEach { $0.removeFromParent() }
+        spawnPortals.values.forEach { $0.removeFromParent() }
         tileNodes.removeAll()
         unitNodes.removeAll()
+        spawnPortals.removeAll()
         pathPreviewLine.path = nil
         lastMoveSnapshot = nil
         enemyIntents.removeAll()
         flankingRefundUsedIDs.removeAll()
+        hasBossEnraged = false
         
         units.removeAll { $0.team == .enemy }
         let startCoords = [GridCoord(x: 1, y: 0), GridCoord(x: 4, y: 0)]
@@ -936,7 +1109,7 @@ final class GameScene: SKScene {
         case .necroMage:
             return statusPrefix + "Ranged Caster (Rng 3). Swap or Blink behind to flank!"
         case .golemBoss:
-            return statusPrefix + "Overlord Boss. Evacuate red ⚠ SLAM tiles before turn end!"
+            return statusPrefix + "Overlord Boss (Enrages at 50% HP!). Evacuate red ⚠ tiles!"
         default:
             return statusPrefix + "Hostile dungeon unit."
         }
@@ -1022,7 +1195,9 @@ final class GameScene: SKScene {
                     let remainingAP = unit.currentAP - cost
                     let tileType = gridMap.tileType(at: previewCoord)
                     let tacticalAdvice: String
-                    if intentLabel(at: previewCoord) != nil {
+                    if spawnPortals[previewCoord] != nil {
+                        tacticalAdvice = "PORTAL: End turn here to BLOCK spawn (-10 HP)!"
+                    } else if intentLabel(at: previewCoord) != nil {
                         tacticalAdvice = "DANGER: Enemy will strike here! Avoid ending turn here!"
                     } else if tileType == .trap {
                         tacticalAdvice = "WARNING: Spike Trap (-15 HP)! Tap again to confirm."
@@ -1064,9 +1239,13 @@ final class GameScene: SKScene {
             } else {
                 unitTitleLabel.text = "TAP HERO TO ACT • TAP FOE FOR INTEL"
                 unitStatsLabel.text = activeSynergy.hudSummary
-                skillDescLabel.text = activeRelics.isEmpty
-                    ? "Match [1] Foe to ⚠[1] Red Tile Intent & shift for Friendly Fire!"
-                    : "Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
+                if !spawnPortals.isEmpty {
+                    skillDescLabel.text = "PURPLE PORTAL: Stand on portal before End Turn to block spawn (-10 HP)!"
+                } else if activeRelics.isEmpty {
+                    skillDescLabel.text = "Match [1] Foe to ⚠[1] Red Tile Intent & shift for Friendly Fire!"
+                } else {
+                    skillDescLabel.text = "Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
+                }
                 
                 if lastMoveSnapshot != nil {
                     skillButton.isHidden = false
@@ -1091,7 +1270,7 @@ final class GameScene: SKScene {
             actionButton.alpha = 0.4
             skillButton.isHidden = true
             unitTitleLabel.text = "ENEMY PHASE"
-            unitStatsLabel.text = "Resolving intents & moving..."
+            unitStatsLabel.text = "Resolving portals, intents & movement..."
             skillDescLabel.text = "Shocked foes lose 1 AP; Poisoned foes take 12 DoT."
             
         case .victory:
@@ -1123,7 +1302,7 @@ final class GameScene: SKScene {
             actionButton.alpha = 1.0
             unitTitleLabel.text = "DEFEATED ON FLR \(currentFloor) (TURN \(totalTurns))"
             unitStatsLabel.text = "Your party was wiped out"
-            skillDescLabel.text = "Tip: Watch numbered ⚠[1] enemy intent tiles and use Bash/Swap!"
+            skillDescLabel.text = "Tip: Block purple Spawn Portals or shift enemy intents!"
         }
     }
     
@@ -1643,7 +1822,7 @@ final class GameScene: SKScene {
             SoundEngine.shared.play(.levelUp)
             SoundEngine.shared.triggerHaptic(.heavy)
             triggerMicroHitstop(duration: 0.055)
-            triggerResonanceFlash()
+            triggerScreenFlash(color: SKColor(red: 1.0, green: 0.94, blue: 0.55, alpha: 0.42))
             spawnShockwaveRing(at: pos, color: .yellow)
             spawnImpactParticles(at: pos, color: .yellow)
             shakeScreen(intensity: 10)
@@ -1661,6 +1840,7 @@ final class GameScene: SKScene {
                     handleUnitDefeated(foe, killer: sourceHero)
                 }
             }
+            checkBossEnrageTrigger()
             return
         }
         
@@ -1684,6 +1864,7 @@ final class GameScene: SKScene {
                         handleUnitDefeated(foe, killer: sourceHero)
                     }
                 }
+                checkBossEnrageTrigger()
             }
         case .poison:
             target.poisonTurns = 2
@@ -1803,6 +1984,8 @@ final class GameScene: SKScene {
             
             if !unit.isAlive {
                 handleUnitDefeated(unit)
+            } else {
+                checkBossEnrageTrigger()
             }
         }
     }
@@ -1923,11 +2106,14 @@ final class GameScene: SKScene {
             
             if !target.isAlive {
                 self.handleUnitDefeated(target, killer: attacker)
-            } else if attacker.team == .player {
-                if attacker.unitClass == .arcanist {
-                    self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
-                } else if attacker.unitClass == .shadowblade && hadBlinkEmpower {
-                    self.applyElementalEffect(to: target, element: .poison, sourceHero: attacker)
+            } else {
+                self.checkBossEnrageTrigger()
+                if attacker.team == .player {
+                    if attacker.unitClass == .arcanist {
+                        self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
+                    } else if attacker.unitClass == .shadowblade && hadBlinkEmpower {
+                        self.applyElementalEffect(to: target, element: .poison, sourceHero: attacker)
+                    }
                 }
             }
             
@@ -2087,6 +2273,7 @@ final class GameScene: SKScene {
                     if !target.isAlive {
                         self.handleUnitDefeated(target, killer: attacker)
                     } else {
+                        self.checkBossEnrageTrigger()
                         self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
                     }
                     self.finishPlayerSkill(attacker: attacker)
@@ -2113,6 +2300,7 @@ final class GameScene: SKScene {
                         self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
                     }
                     if !other.isAlive { self.handleUnitDefeated(other, killer: attacker) }
+                    self.checkBossEnrageTrigger()
                     self.finishPlayerSkill(attacker: attacker)
                 } else {
                     target.currentHP = max(0, target.currentHP - 25)
@@ -2125,6 +2313,7 @@ final class GameScene: SKScene {
                     if !target.isAlive {
                         self.handleUnitDefeated(target, killer: attacker)
                     } else {
+                        self.checkBossEnrageTrigger()
                         if self.activeSynergy == .stormBastion {
                             self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
                         }
@@ -2177,6 +2366,7 @@ final class GameScene: SKScene {
                 handleUnitDefeated(enemy, killer: attacker)
             }
         }
+        checkBossEnrageTrigger()
         
         run(SKAction.wait(forDuration: 0.25)) { [weak self] in
             self?.finishPlayerSkill(attacker: attacker)
@@ -2241,6 +2431,7 @@ final class GameScene: SKScene {
         if !primaryTarget.isAlive {
             handleUnitDefeated(primaryTarget, killer: caster)
         } else {
+            checkBossEnrageTrigger()
             applyElementalEffect(to: primaryTarget, element: .shock, sourceHero: caster)
             let oldCoord = primaryTarget.coord
             let stepX = (caster.coord.x - oldCoord.x).signum()
@@ -2280,6 +2471,7 @@ final class GameScene: SKScene {
             if !secondary.isAlive {
                 handleUnitDefeated(secondary, killer: caster)
             } else {
+                checkBossEnrageTrigger()
                 applyElementalEffect(to: secondary, element: .shock, sourceHero: caster)
             }
         }
@@ -2382,6 +2574,7 @@ final class GameScene: SKScene {
             if !enemy.isAlive {
                 handleUnitDefeated(enemy, killer: rogue)
             } else {
+                checkBossEnrageTrigger()
                 applyElementalEffect(to: enemy, element: .poison, sourceHero: rogue)
             }
         }
@@ -2408,6 +2601,11 @@ final class GameScene: SKScene {
         clearSelection()
         currentPhase = .enemyTurn
         
+        // 1. Resolve Spawn Telegraph Portals (Blocked if occupied!)
+        resolveSpawnPortals()
+        if checkWinOrLoseCondition() { return }
+        
+        // 2. Poison DoT
         for enemy in units where enemy.team == .enemy && enemy.isAlive && enemy.poisonTurns > 0 {
             enemy.poisonTurns -= 1
             enemy.currentHP = max(0, enemy.currentHP - 12)
@@ -2420,8 +2618,10 @@ final class GameScene: SKScene {
                 handleUnitDefeated(enemy)
             }
         }
+        checkBossEnrageTrigger()
         if checkWinOrLoseCondition() { return }
         
+        // 3. Resolve Locked Enemy Intents
         let aliveEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         var resolvedAnyIntent = false
         
@@ -2452,12 +2652,14 @@ final class GameScene: SKScene {
             SoundEngine.shared.play(.meleeHit)
             SoundEngine.shared.triggerHaptic(.heavy)
             shakeScreen(intensity: 8)
+            checkBossEnrageTrigger()
         }
         
         enemyIntents.removeAll()
         clearHighlights()
         if checkWinOrLoseCondition() { return }
         
+        // 4. Regenerate Enemy AP
         let remainingEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         for enemy in remainingEnemies {
             let baseAP = enemy.unitClass == .shadowAssassin ? 4 : 3
@@ -2500,14 +2702,15 @@ final class GameScene: SKScene {
             let lockAndAdvance = {
                 var updatedIntentIdx = nextIntentIndex
                 if enemy.isAlive && !plan.lockedTargets.isEmpty {
+                    let finalDmg = (enemy.unitClass == .golemBoss && self.hasBossEnraged) ? plan.damage + 10 : plan.damage
                     self.enemyIntents[enemy.id] = ActiveEnemyIntent(
                         enemyID: enemy.id,
                         indexNumber: updatedIntentIdx,
                         targetCoords: plan.lockedTargets,
-                        damage: plan.damage,
+                        damage: finalDmg,
                         isAoE: plan.isAoE
                     )
-                    self.unitNodes[enemy.id]?.setIntentText("[\(updatedIntentIdx)]⚔\(plan.damage)")
+                    self.unitNodes[enemy.id]?.setIntentText("[\(updatedIntentIdx)]⚔\(finalDmg)")
                     updatedIntentIdx += 1
                 }
                 self.processNextEnemyMoveAndLock(index: index + 1, enemies: enemies, nextIntentIndex: updatedIntentIdx)
@@ -2529,6 +2732,7 @@ final class GameScene: SKScene {
         lastMoveSnapshot = nil
         flankingRefundUsedIDs.removeAll()
         refreshIntentAndThreatVisuals()
+        
         for player in units where player.isAlive && player.team == .player {
             let previousAP = player.currentAP
             player.regenerateTurnAP()
@@ -2540,6 +2744,12 @@ final class GameScene: SKScene {
                 showFloatingText(msg, color: previousAP > 0 ? .yellow : .cyan, at: node.position)
             }
         }
+        
+        if currentFloor >= 3 && (totalTurns == 2 || (currentFloor == 5 && totalTurns == 4)) {
+            let portalCount = currentFloor == 3 ? 1 : 2
+            spawnTelegraphPortals(count: portalCount)
+        }
+        
         currentPhase = .playerTurn
     }
     
@@ -2586,6 +2796,8 @@ final class GameScene: SKScene {
         if !units.contains(where: { $0.team == .enemy && $0.isAlive }) {
             SoundEngine.shared.play(.victory)
             enemyIntents.removeAll()
+            spawnPortals.values.forEach { $0.removeFromParent() }
+            spawnPortals.removeAll()
             clearHighlights()
             clearAllDamagePreviews()
             
@@ -2604,6 +2816,8 @@ final class GameScene: SKScene {
         }
         if !units.contains(where: { $0.team == .player && $0.isAlive }) {
             SoundEngine.shared.play(.defeat)
+            spawnPortals.values.forEach { $0.removeFromParent() }
+            spawnPortals.removeAll()
             RunSaveManager.shared.clearSavedRun()
             currentPhase = .defeat
             clearSelection()
