@@ -1,7 +1,7 @@
 import SpriteKit
 
 extension SKShapeNode {
-    /// Membuat kotak dialog RPG 8-bit bertepi ganda tanpa sudut melengkung
+    /// Membuat kotak dialog RPG 8-bit bertepi ganda dengan rivet sudut piksel
     static func retroPanel(size: CGSize, fillColor: SKColor, borderColor: SKColor, innerBorder: Bool = true) -> SKShapeNode {
         let box = SKShapeNode(rectOf: size)
         box.fillColor = fillColor
@@ -11,10 +11,21 @@ extension SKShapeNode {
         if innerBorder {
             let inset = SKShapeNode(rectOf: CGSize(width: max(4, size.width - 7), height: max(4, size.height - 7)))
             inset.fillColor = .clear
-            inset.strokeColor = SKColor(white: 1.0, alpha: 0.35)
+            inset.strokeColor = SKColor(white: 1.0, alpha: 0.30)
             inset.lineWidth = 1.0
             inset.zPosition = 1
             box.addChild(inset)
+            
+            let rx = max(2, size.width / 2 - 4.5)
+            let ry = max(2, size.height / 2 - 4.5)
+            for (sx, sy) in [(-1.0, 1.0), (1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)] {
+                let rivet = SKShapeNode(rectOf: CGSize(width: 3, height: 3))
+                rivet.fillColor = borderColor
+                rivet.strokeColor = .clear
+                rivet.position = CGPoint(x: rx * sx, y: ry * sy)
+                rivet.zPosition = 2
+                box.addChild(rivet)
+            }
         }
         return box
     }
@@ -52,6 +63,7 @@ final class MainMenuScene: SKScene {
         backgroundColor = SKColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1.0)
         SoundEngine.shared.stopAmbientMusic()
         setupBackgroundGrid()
+        startAmbientAetherMotes()
         setupHeader()
         setupStatsCard()
         setupPartySelector()
@@ -68,9 +80,9 @@ final class MainMenuScene: SKScene {
             for r in 0..<rows {
                 let cell = SKShapeNode(rectOf: CGSize(width: gridSize, height: gridSize))
                 cell.fillColor = (c + r) % 2 == 0
-                    ? SKColor(red: 0.07, green: 0.09, blue: 0.14, alpha: 0.5)
-                    : SKColor(red: 0.09, green: 0.11, blue: 0.17, alpha: 0.5)
-                cell.strokeColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.06)
+                    ? SKColor(red: 0.07, green: 0.09, blue: 0.14, alpha: 0.55)
+                    : SKColor(red: 0.09, green: 0.11, blue: 0.17, alpha: 0.55)
+                cell.strokeColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.07)
                 cell.position = CGPoint(x: CGFloat(c) * gridSize + gridSize / 2, y: CGFloat(r) * gridSize + gridSize / 2)
                 cell.zPosition = 0
                 addChild(cell)
@@ -78,35 +90,70 @@ final class MainMenuScene: SKScene {
         }
     }
     
+    private func startAmbientAetherMotes() {
+        let spawn = SKAction.run { [weak self] in
+            guard let self = self else { return }
+            let dim = CGFloat.random(in: 3...6)
+            let mote = SKShapeNode(rectOf: CGSize(width: dim, height: dim))
+            mote.fillColor = Bool.random()
+                ? SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.42)
+                : SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.35)
+            mote.strokeColor = .clear
+            mote.position = CGPoint(x: CGFloat.random(in: 24...(self.size.width - 24)), y: 20)
+            mote.zPosition = 2
+            self.addChild(mote)
+            
+            let rise = SKAction.moveBy(
+                x: CGFloat.random(in: -22...22),
+                y: self.size.height * 0.75,
+                duration: Double.random(in: 4.5...7.0)
+            )
+            mote.run(SKAction.sequence([
+                SKAction.group([rise, SKAction.fadeOut(withDuration: 5.5)]),
+                SKAction.removeFromParent()
+            ]))
+        }
+        run(SKAction.repeatForever(SKAction.sequence([spawn, SKAction.wait(forDuration: 0.38)])))
+    }
+    
     private func setupHeader() {
+        let crest = SKShapeNode.retroPanel(
+            size: CGSize(width: size.width - 42, height: 74),
+            fillColor: SKColor(red: 0.08, green: 0.11, blue: 0.18, alpha: 0.95),
+            borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.75)
+        )
+        crest.position = CGPoint(x: size.width / 2, y: size.height - 86)
+        crest.zPosition = 8
+        addChild(crest)
+        
         let badge = SKLabelNode(fontNamed: "Menlo-Bold")
-        badge.text = "[ 8-BIT TACTICAL RPG ]"
-        badge.fontSize = 10.5
+        badge.text = "[ 8-BIT TACTICAL RPG • AETHER EDITION ]"
+        badge.fontSize = 9.2
         badge.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        badge.position = CGPoint(x: size.width / 2, y: size.height - 64)
-        badge.zPosition = 10
-        addChild(badge)
+        badge.position = CGPoint(x: 0, y: 18)
+        badge.zPosition = 2
+        crest.addChild(badge)
         
         let title = SKLabelNode(fontNamed: "Menlo-Bold")
         title.text = "AETHER TACTICS"
-        title.fontSize = 27
+        title.fontSize = 25
         title.fontColor = .white
-        title.position = CGPoint(x: size.width / 2, y: size.height - 94)
-        title.zPosition = 10
-        addChild(title)
+        title.position = CGPoint(x: 0, y: -12)
+        title.zPosition = 2
+        crest.addChild(title)
         
         let guideBtn = SKShapeNode.retroPanel(
-            size: CGSize(width: 148, height: 24),
+            size: CGSize(width: 156, height: 24),
             fillColor: SKColor(red: 0.14, green: 0.20, blue: 0.30, alpha: 1.0),
-            borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.9),
+            borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.95),
             innerBorder: false
         )
-        guideBtn.position = CGPoint(x: size.width / 2, y: size.height - 118)
+        guideBtn.position = CGPoint(x: size.width / 2, y: size.height - 138)
         guideBtn.zPosition = 10
         guideBtn.name = "openGuideBtn"
         
         let guideLbl = SKLabelNode(fontNamed: "Menlo-Bold")
-        guideLbl.text = "[? HOW TO PLAY]"
+        guideLbl.text = "[? FIELD GUIDE]"
         guideLbl.fontSize = 9.5
         guideLbl.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
         guideLbl.verticalAlignmentMode = .center
@@ -119,11 +166,11 @@ final class MainMenuScene: SKScene {
         let stats = RunStatsManager.shared
         let cardW = size.width - 42
         let card = SKShapeNode.retroPanel(
-            size: CGSize(width: cardW, height: 54),
+            size: CGSize(width: cardW, height: 52),
             fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
             borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.85)
         )
-        card.position = CGPoint(x: size.width / 2, y: size.height - 166)
+        card.position = CGPoint(x: size.width / 2, y: size.height - 182)
         card.zPosition = 10
         addChild(card)
         
@@ -131,7 +178,7 @@ final class MainMenuScene: SKScene {
         header.text = "QUEST LOG • BEST RANK: \(stats.bestRank)"
         header.fontSize = 9.5
         header.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-        header.position = CGPoint(x: 0, y: 10)
+        header.position = CGPoint(x: 0, y: 9)
         header.zPosition = 2
         card.addChild(header)
         
@@ -149,7 +196,7 @@ final class MainMenuScene: SKScene {
         prompt.text = "SELECT 2-HERO SQUAD:"
         prompt.fontSize = 11
         prompt.fontColor = .white
-        prompt.position = CGPoint(x: size.width / 2, y: size.height - 208)
+        prompt.position = CGPoint(x: size.width / 2, y: size.height - 222)
         prompt.zPosition = 10
         addChild(prompt)
         
@@ -162,7 +209,7 @@ final class MainMenuScene: SKScene {
         
         let colGap: CGFloat = 10
         let cardW = (size.width - 42 - colGap) / 2
-        let cardH: CGFloat = 72
+        let cardH: CGFloat = 74
         
         for (index, item) in roster.enumerated() {
             let col = index % 2
@@ -170,7 +217,7 @@ final class MainMenuScene: SKScene {
             let xPos = col == 0
                 ? (size.width / 2 - cardW / 2 - colGap / 2)
                 : (size.width / 2 + cardW / 2 + colGap / 2)
-            let yPos = size.height - 256 - CGFloat(row) * 80
+            let yPos = size.height - 270 - CGFloat(row) * 82
             
             let card = SKShapeNode.retroPanel(
                 size: CGSize(width: cardW, height: cardH),
@@ -181,32 +228,40 @@ final class MainMenuScene: SKScene {
             card.zPosition = 10
             card.name = "heroCard_\(item.0.rawValue)"
             
+            let portraitFrame = SKShapeNode(rectOf: CGSize(width: 30, height: 30))
+            portraitFrame.fillColor = SKColor(red: 0.05, green: 0.07, blue: 0.12, alpha: 1.0)
+            portraitFrame.strokeColor = SKColor(white: 1.0, alpha: 0.22)
+            portraitFrame.lineWidth = 1.0
+            portraitFrame.position = CGPoint(x: -cardW / 2 + 22, y: 12)
+            portraitFrame.zPosition = 2
+            portraitFrame.name = card.name
+            card.addChild(portraitFrame)
+            
             let frames = PixelSpriteRenderer.shared.idleFrames(for: item.0)
-            let sprite = SKSpriteNode(texture: frames.first, size: CGSize(width: 28, height: 28))
-            sprite.position = CGPoint(x: -cardW / 2 + 22, y: 12)
+            let sprite = SKSpriteNode(texture: frames.first, size: CGSize(width: 26, height: 26))
             sprite.zPosition = 2
             sprite.name = card.name
             if frames.count >= 2 {
                 sprite.run(SKAction.repeatForever(SKAction.animate(with: frames, timePerFrame: 0.42)))
             }
-            card.addChild(sprite)
+            portraitFrame.addChild(sprite)
             
             let nameLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             nameLbl.text = item.1
-            nameLbl.fontSize = 10.2
+            nameLbl.fontSize = 10.0
             nameLbl.fontColor = .white
             nameLbl.horizontalAlignmentMode = .left
-            nameLbl.position = CGPoint(x: -cardW / 2 + 40, y: 14)
+            nameLbl.position = CGPoint(x: -cardW / 2 + 42, y: 15)
             nameLbl.zPosition = 2
             nameLbl.name = card.name
             card.addChild(nameLbl)
             
             let roleLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             roleLbl.text = item.2
-            roleLbl.fontSize = 8.4
+            roleLbl.fontSize = 8.2
             roleLbl.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
             roleLbl.horizontalAlignmentMode = .left
-            roleLbl.position = CGPoint(x: -cardW / 2 + 40, y: 1)
+            roleLbl.position = CGPoint(x: -cardW / 2 + 42, y: 2)
             roleLbl.zPosition = 2
             roleLbl.name = card.name
             card.addChild(roleLbl)
@@ -214,9 +269,9 @@ final class MainMenuScene: SKScene {
             let descLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             descLbl.text = item.3
             descLbl.fontSize = 8.5
-            descLbl.fontColor = SKColor(white: 0.84, alpha: 1.0)
+            descLbl.fontColor = SKColor(white: 0.85, alpha: 1.0)
             descLbl.horizontalAlignmentMode = .left
-            descLbl.position = CGPoint(x: -cardW / 2 + 12, y: -20)
+            descLbl.position = CGPoint(x: -cardW / 2 + 12, y: -21)
             descLbl.zPosition = 2
             descLbl.name = card.name
             card.addChild(descLbl)
@@ -225,17 +280,27 @@ final class MainMenuScene: SKScene {
             heroCards[item.0] = card
         }
         
-        partySummaryLabel.fontSize = 10.5
+        let synergyBox = SKShapeNode.retroPanel(
+            size: CGSize(width: size.width - 42, height: 42),
+            fillColor: SKColor(red: 0.08, green: 0.11, blue: 0.18, alpha: 0.95),
+            borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.65),
+            innerBorder: false
+        )
+        synergyBox.position = CGPoint(x: size.width / 2, y: size.height - 418)
+        synergyBox.zPosition = 10
+        addChild(synergyBox)
+        
+        partySummaryLabel.fontSize = 10.2
         partySummaryLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 394)
-        partySummaryLabel.zPosition = 10
-        addChild(partySummaryLabel)
+        partySummaryLabel.position = CGPoint(x: 0, y: 6)
+        partySummaryLabel.zPosition = 2
+        synergyBox.addChild(partySummaryLabel)
         
         synergySummaryLabel.fontSize = 9.0
         synergySummaryLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-        synergySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 412)
-        synergySummaryLabel.zPosition = 10
-        addChild(synergySummaryLabel)
+        synergySummaryLabel.position = CGPoint(x: 0, y: -11)
+        synergySummaryLabel.zPosition = 2
+        synergyBox.addChild(synergySummaryLabel)
     }
     
     private func setupOverdriveAndActionButtons() {
@@ -313,12 +378,19 @@ final class MainMenuScene: SKScene {
                 ? SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
                 : SKColor(white: 1.0, alpha: 0.22)
             card.fillColor = isSelected
-                ? SKColor(red: 0.12, green: 0.18, blue: 0.28, alpha: 1.0)
+                ? SKColor(red: 0.12, green: 0.19, blue: 0.30, alpha: 1.0)
                 : SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0)
         }
         let names = selectedClasses.map { $0.rawValue.uppercased() }.joined(separator: " + ")
         partySummaryLabel.text = "PARTY: \(names)"
         synergySummaryLabel.text = DuoSynergy.resolve(for: selectedClasses).menuBannerText
+    }
+    
+    private func animateButtonTap(_ node: SKNode) {
+        node.run(SKAction.sequence([
+            SKAction.scale(to: 0.96, duration: 0.05),
+            SKAction.scale(to: 1.0, duration: 0.08)
+        ]))
     }
     
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -346,6 +418,9 @@ final class MainMenuScene: SKScene {
         for heroClass in UnitClass.allCases {
             if tapped.contains(where: { $0.name == "heroCard_\(heroClass.rawValue)" }) {
                 SoundEngine.shared.play(.tap)
+                if let card = heroCards[heroClass] {
+                    animateButtonTap(card)
+                }
                 if !selectedClasses.contains(heroClass) {
                     selectedClasses.removeFirst()
                     selectedClasses.append(heroClass)
@@ -358,6 +433,7 @@ final class MainMenuScene: SKScene {
         if tapped.contains(where: { $0.name == "overdriveBtn" }) {
             if RunStatsManager.shared.isOverdriveUnlocked {
                 SoundEngine.shared.play(.tap)
+                animateButtonTap(overdriveButton)
                 isOverdriveSelected.toggle()
                 refreshOverdriveVisuals()
             } else {
@@ -369,6 +445,7 @@ final class MainMenuScene: SKScene {
         if tapped.contains(where: { $0.name == "continueRunBtn" }),
            let saved = RunSaveManager.shared.loadSavedRun() {
             SoundEngine.shared.play(.tap)
+            animateButtonTap(continueButton)
             let gameScene = GameScene(size: self.size)
             gameScene.scaleMode = .aspectFill
             gameScene.restoredSaveState = saved
@@ -378,6 +455,7 @@ final class MainMenuScene: SKScene {
         
         if tapped.contains(where: { $0.name == "startDungeonBtn" }) {
             SoundEngine.shared.play(.tap)
+            animateButtonTap(startButton)
             RunSaveManager.shared.clearSavedRun()
             let gameScene = GameScene(size: self.size)
             gameScene.scaleMode = .aspectFill

@@ -2,220 +2,258 @@ import SpriteKit
 
 final class UnitNode: SKNode {
     let model: UnitModel
-    private let shadowNode: SKShapeNode
-    private let bodyContainer = SKNode()
-    private let selectionRing: SKShapeNode
+    private let tileSize: CGFloat
+    
+    private let groundShadow: SKShapeNode
     private let spriteNode: SKSpriteNode
-    private let hpBarBg: SKShapeNode
+    private let selectionReticle = SKNode()
+    
+    private let hpBarBack: SKShapeNode
     private let hpBarFill: SKShapeNode
-    private let hpText: SKLabelNode
-    private let threatBadge: SKLabelNode
-    private let statusBadge: SKLabelNode
-    private let previewBadge: SKLabelNode
-    private var apDots: [SKShapeNode] = []
-    private let barWidth: CGFloat
+    private let hpBarWidth: CGFloat
+    private let hpTextLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    
+    private var apPips: [SKShapeNode] = []
+    
+    private let statusBadge: SKShapeNode
+    private let statusLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    
+    private let intentPill: SKShapeNode
+    private let intentLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    
+    private let previewPill: SKShapeNode
+    private let previewLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     
     init(model: UnitModel, tileSize: CGFloat) {
         self.model = model
+        self.tileSize = tileSize
         
-        let spriteDim = model.unitClass == .golemBoss ? tileSize * 0.84 : tileSize * 0.72
-        self.barWidth = tileSize * 0.86
-        self.shadowNode = SKShapeNode(rectOf: CGSize(width: spriteDim * 0.78, height: 6))
-        self.selectionRing = SKShapeNode(rectOf: CGSize(width: tileSize - 8, height: tileSize - 8), cornerRadius: 2)
+        let spriteDim = floor(tileSize * 0.72)
+        self.groundShadow = SKShapeNode(rectOf: CGSize(width: spriteDim * 0.72, height: 5))
+        self.groundShadow.fillColor = SKColor(white: 0.0, alpha: 0.55)
+        self.groundShadow.strokeColor = .clear
+        self.groundShadow.position = CGPoint(x: 0, y: -spriteDim / 2 + 2)
+        self.groundShadow.zPosition = 1
         
         let frames = PixelSpriteRenderer.shared.idleFrames(for: model.unitClass)
         self.spriteNode = SKSpriteNode(texture: frames.first, size: CGSize(width: spriteDim, height: spriteDim))
+        self.spriteNode.position = CGPoint(x: 0, y: 2)
+        self.spriteNode.zPosition = 2
+        if frames.count >= 2 {
+            self.spriteNode.run(SKAction.repeatForever(SKAction.animate(with: frames, timePerFrame: 0.44)))
+        }
         
-        self.hpBarBg = SKShapeNode(rectOf: CGSize(width: barWidth, height: 6))
-        self.hpBarFill = SKShapeNode(rectOf: CGSize(width: barWidth - 2, height: 4))
-        self.hpText = SKLabelNode(fontNamed: "Menlo-Bold")
-        self.threatBadge = SKLabelNode(fontNamed: "Menlo-Bold")
-        self.statusBadge = SKLabelNode(fontNamed: "Menlo-Bold")
-        self.previewBadge = SKLabelNode(fontNamed: "Menlo-Bold")
+        self.hpBarWidth = tileSize - 10
+        self.hpBarBack = SKShapeNode(rectOf: CGSize(width: hpBarWidth, height: 5))
+        self.hpBarBack.fillColor = SKColor(red: 0.12, green: 0.14, blue: 0.18, alpha: 0.95)
+        self.hpBarBack.strokeColor = SKColor(white: 1.0, alpha: 0.35)
+        self.hpBarBack.lineWidth = 0.8
+        self.hpBarBack.position = CGPoint(x: 0, y: -tileSize / 2 + 6)
+        self.hpBarBack.zPosition = 4
+        
+        self.hpBarFill = SKShapeNode(rectOf: CGSize(width: hpBarWidth - 2, height: 3))
+        self.hpBarFill.fillColor = model.team == .player
+            ? SKColor(red: 0.16, green: 0.92, blue: 0.52, alpha: 1.0)
+            : SKColor(red: 0.95, green: 0.25, blue: 0.32, alpha: 1.0)
+        self.hpBarFill.strokeColor = .clear
+        self.hpBarFill.position = self.hpBarBack.position
+        self.hpBarFill.zPosition = 5
+        
+        self.statusBadge = SKShapeNode(rectOf: CGSize(width: 18, height: 12))
+        self.statusBadge.fillColor = SKColor(red: 0.10, green: 0.12, blue: 0.20, alpha: 0.95)
+        self.statusBadge.strokeColor = .cyan
+        self.statusBadge.lineWidth = 1.0
+        self.statusBadge.position = CGPoint(x: -tileSize / 2 + 10, y: tileSize / 2 - 8)
+        self.statusBadge.zPosition = 7
+        self.statusBadge.isHidden = true
+        
+        self.intentPill = SKShapeNode(rectOf: CGSize(width: tileSize - 6, height: 12))
+        self.intentPill.fillColor = SKColor(red: 0.68, green: 0.10, blue: 0.16, alpha: 0.95)
+        self.intentPill.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        self.intentPill.lineWidth = 1.0
+        self.intentPill.position = CGPoint(x: 0, y: tileSize / 2 + 6)
+        self.intentPill.zPosition = 8
+        self.intentPill.isHidden = true
+        
+        self.previewPill = SKShapeNode(rectOf: CGSize(width: tileSize + 8, height: 14))
+        self.previewPill.fillColor = SKColor(red: 0.06, green: 0.08, blue: 0.14, alpha: 0.96)
+        self.previewPill.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        self.previewPill.lineWidth = 1.2
+        self.previewPill.position = CGPoint(x: 0, y: tileSize / 2 + 12)
+        self.previewPill.zPosition = 12
+        self.previewPill.isHidden = true
         
         super.init()
-        setupVisuals(spriteDim: spriteDim, frames: frames)
+        
+        addChild(groundShadow)
+        addChild(spriteNode)
+        setupSelectionReticle()
+        addChild(hpBarBack)
+        addChild(hpBarFill)
+        
+        hpTextLabel.fontSize = 7.2
+        hpTextLabel.fontColor = .white
+        hpTextLabel.position = CGPoint(x: 0, y: -tileSize / 2 - 4)
+        hpTextLabel.zPosition = 6
+        addChild(hpTextLabel)
+        
+        if model.team == .player {
+            setupHeroAPPips()
+        }
+        
+        statusLabel.fontSize = 8.0
+        statusLabel.fontColor = .white
+        statusLabel.verticalAlignmentMode = .center
+        statusBadge.addChild(statusLabel)
+        addChild(statusBadge)
+        
+        intentLabel.fontSize = 7.5
+        intentLabel.fontColor = .white
+        intentLabel.verticalAlignmentMode = .center
+        intentPill.addChild(intentLabel)
+        addChild(intentPill)
+        
+        previewLabel.fontSize = 8.2
+        previewLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        previewLabel.verticalAlignmentMode = .center
+        previewPill.addChild(previewLabel)
+        addChild(previewPill)
+        
+        updateStatsDisplay()
     }
     
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    private func setupVisuals(spriteDim: CGFloat, frames: [SKTexture]) {
-        shadowNode.fillColor = SKColor(white: 0.0, alpha: 0.55)
-        shadowNode.strokeColor = .clear
-        shadowNode.position = CGPoint(x: 0, y: -spriteDim * 0.44)
-        shadowNode.zPosition = 0
-        addChild(shadowNode)
-        
-        selectionRing.fillColor = .clear
-        selectionRing.strokeColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        selectionRing.lineWidth = 2.5
-        selectionRing.isHidden = true
-        selectionRing.zPosition = 1
-        addChild(selectionRing)
-        
-        bodyContainer.zPosition = 2
-        addChild(bodyContainer)
-        
-        spriteNode.position = CGPoint(x: 0, y: 2)
-        bodyContainer.addChild(spriteNode)
-        
-        if frames.count >= 2 {
-            let animateIdle = SKAction.animate(with: frames, timePerFrame: 0.42, resize: false, restore: false)
-            spriteNode.run(SKAction.repeatForever(animateIdle))
+    private func setupSelectionReticle() {
+        selectionReticle.zPosition = 6
+        selectionReticle.isHidden = true
+        let half = (tileSize - 6) / 2
+        let len: CGFloat = 7
+        let corners: [(CGFloat, CGFloat, CGFloat, CGFloat)] = [
+            (-half, half, 1, -1),
+            (half, half, -1, -1),
+            (-half, -half, 1, 1),
+            (half, -half, -1, 1)
+        ]
+        for (cx, cy, dx, dy) in corners {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: cx, y: cy + dy * len))
+            path.addLine(to: CGPoint(x: cx, y: cy))
+            path.addLine(to: CGPoint(x: cx + dx * len, y: cy))
+            let bracket = SKShapeNode(path: path)
+            bracket.strokeColor = model.team == .player
+                ? SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+                : SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+            bracket.lineWidth = 2.2
+            selectionReticle.addChild(bracket)
         }
-        
-        let blinkRing = SKAction.sequence([
-            SKAction.fadeAlpha(to: 0.35, duration: 0.45),
-            SKAction.fadeAlpha(to: 1.0, duration: 0.45)
-        ])
-        selectionRing.run(SKAction.repeatForever(blinkRing))
-        
-        let barY = -spriteDim * 0.52 - 3
-        hpBarBg.fillColor = SKColor(red: 0.07, green: 0.08, blue: 0.12, alpha: 1.0)
-        hpBarBg.strokeColor = .white
-        hpBarBg.lineWidth = 1.2
-        hpBarBg.position = CGPoint(x: 0, y: barY)
-        hpBarBg.zPosition = 3
-        addChild(hpBarBg)
-        
-        hpBarFill.fillColor = model.team == .player
-            ? SKColor(red: 0.08, green: 0.85, blue: 0.45, alpha: 1.0)
-            : SKColor(red: 0.92, green: 0.20, blue: 0.28, alpha: 1.0)
-        hpBarFill.strokeColor = .clear
-        hpBarFill.position = CGPoint(x: 0, y: barY)
-        hpBarFill.zPosition = 4
-        addChild(hpBarFill)
-        
-        hpText.fontSize = 8.5
-        hpText.fontColor = .white
-        hpText.position = CGPoint(x: 0, y: barY - 11)
-        hpText.zPosition = 4
-        addChild(hpText)
-        
-        statusBadge.fontSize = 8.5
-        statusBadge.position = CGPoint(x: 0, y: spriteDim * 0.52 + 4)
-        statusBadge.zPosition = 6
-        statusBadge.isHidden = true
-        addChild(statusBadge)
-        
-        previewBadge.fontSize = 9.5
-        previewBadge.position = CGPoint(x: 0, y: spriteDim * 0.52 + 15)
-        previewBadge.zPosition = 8
-        previewBadge.isHidden = true
-        addChild(previewBadge)
-        
-        if model.team == .player {
-            let pipSize: CGFloat = 5.0
-            let spacing: CGFloat = 7.0
-            let startX = -CGFloat(model.maxAP - 1) * spacing / 2.0
-            for i in 0..<model.maxAP {
-                let pip = SKShapeNode(rectOf: CGSize(width: pipSize, height: pipSize))
-                pip.position = CGPoint(x: startX + CGFloat(i) * spacing, y: spriteDim * 0.52 + 6)
-                pip.lineWidth = 1.0
-                pip.strokeColor = .black
-                pip.zPosition = 4
-                addChild(pip)
-                apDots.append(pip)
-            }
-        } else {
-            threatBadge.text = "!"
-            threatBadge.fontSize = 13
-            threatBadge.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-            threatBadge.position = CGPoint(x: spriteDim * 0.44, y: spriteDim * 0.36)
-            threatBadge.zPosition = 6
-            threatBadge.isHidden = true
-            
-            let bounce = SKAction.sequence([
-                SKAction.moveBy(x: 0, y: 3, duration: 0.30),
-                SKAction.moveBy(x: 0, y: -3, duration: 0.30)
-            ])
-            threatBadge.run(SKAction.repeatForever(bounce))
-            addChild(threatBadge)
-        }
-        
-        updateStatsDisplay()
+        let breathe = SKAction.repeatForever(SKAction.sequence([
+            SKAction.scale(to: 1.06, duration: 0.42),
+            SKAction.scale(to: 0.96, duration: 0.42)
+        ]))
+        selectionReticle.run(breathe)
+        addChild(selectionReticle)
     }
     
-    func setSelectedVisual(_ selected: Bool) {
-        selectionRing.isHidden = !selected
-    }
-    
-    func setDamagePreview(_ text: String?, isCrit: Bool = false) {
-        guard let text = text else {
-            previewBadge.isHidden = true
-            return
-        }
-        previewBadge.text = text
-        previewBadge.fontColor = isCrit
-            ? SKColor(red: 1.0, green: 0.85, blue: 0.20, alpha: 1.0)
-            : .white
-        previewBadge.isHidden = false
-    }
-    
-    func setIntentText(_ text: String?) {
-        guard model.team == .enemy else { return }
-        if let text = text {
-            threatBadge.text = text
-            threatBadge.fontSize = 9.5
-            threatBadge.isHidden = false
-        } else {
-            threatBadge.isHidden = true
+    private func setupHeroAPPips() {
+        let pipW: CGFloat = 5.5
+        let gap: CGFloat = 2.0
+        let totalW = CGFloat(model.maxAP) * pipW + CGFloat(model.maxAP - 1) * gap
+        let startX = -totalW / 2 + pipW / 2
+        let yPos = tileSize / 2 + 4
+        
+        for i in 0..<model.maxAP {
+            let pip = SKShapeNode(rectOf: CGSize(width: pipW, height: 4.5))
+            pip.position = CGPoint(x: startX + CGFloat(i) * (pipW + gap), y: yPos)
+            pip.lineWidth = 0.7
+            pip.strokeColor = .white
+            pip.zPosition = 6
+            addChild(pip)
+            apPips.append(pip)
         }
     }
     
     func updateStatsDisplay() {
-        let ratio = max(0, min(1, CGFloat(model.currentHP) / CGFloat(model.maxHP)))
-        hpBarFill.xScale = max(0.01, ratio)
+        let ratio = max(0.0, min(1.0, CGFloat(model.currentHP) / CGFloat(max(1, model.maxHP))))
+        hpBarFill.run(SKAction.scaleX(to: ratio, duration: 0.14))
         
         if model.team == .player {
-            hpText.text = "L\(model.level) \(model.currentHP)/\(model.maxHP)"
-        } else {
-            hpText.text = "\(model.currentHP)/\(model.maxHP)"
-            if model.shockTurns > 0 {
-                statusBadge.isHidden = false
-                statusBadge.text = "⚡SHOCK"
-                statusBadge.fontColor = SKColor(red: 0.80, green: 0.62, blue: 1.0, alpha: 1.0)
-            } else if model.poisonTurns > 0 {
-                statusBadge.isHidden = false
-                statusBadge.text = "☠POISON"
-                statusBadge.fontColor = SKColor(red: 0.25, green: 0.98, blue: 0.65, alpha: 1.0)
-            } else {
-                statusBadge.isHidden = true
+            hpTextLabel.text = "L\(model.level) \(model.currentHP)/\(model.maxHP)"
+            for (idx, pip) in apPips.enumerated() {
+                if idx < model.currentAP {
+                    pip.fillColor = idx >= 3
+                        ? SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+                        : SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+                } else {
+                    pip.fillColor = SKColor(white: 0.15, alpha: 0.9)
+                }
             }
+        } else {
+            hpTextLabel.text = "\(model.currentHP)/\(model.maxHP)"
         }
         
-        for (index, dot) in apDots.enumerated() {
-            if index < model.currentAP {
-                dot.fillColor = index >= 3
-                    ? SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-                    : SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-            } else {
-                dot.fillColor = SKColor(white: 0.20, alpha: 0.85)
-            }
+        var icons = ""
+        if model.stasisTurns > 0 { icons += "❄" }
+        if model.shockTurns > 0 { icons += "⚡" }
+        if model.poisonTurns > 0 { icons += "☠" }
+        
+        if icons.isEmpty {
+            statusBadge.isHidden = true
+        } else {
+            statusLabel.text = icons
+            statusBadge.isHidden = false
+            statusBadge.strokeColor = model.stasisTurns > 0 ? .cyan : (model.shockTurns > 0 ? .yellow : .green)
         }
     }
     
-    func setThreatWarning(_ active: Bool) {
-        threatBadge.isHidden = !active
+    func setSelectedVisual(_ selected: Bool) {
+        selectionReticle.isHidden = !selected
+    }
+    
+    func setIntentText(_ text: String?) {
+        if let text = text {
+            intentLabel.text = text
+            intentPill.isHidden = false
+        } else {
+            intentPill.isHidden = true
+        }
+    }
+    
+    func setDamagePreview(_ text: String?, isCrit: Bool = false) {
+        if let text = text, !text.isEmpty {
+            previewLabel.text = text
+            previewLabel.fontColor = isCrit
+                ? SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+                : .white
+            previewPill.strokeColor = isCrit
+                ? SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+                : SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            previewPill.isHidden = false
+        } else {
+            previewPill.isHidden = true
+        }
     }
     
     func playHitFlash() {
-        let flashWhite = SKAction.colorize(with: .white, colorBlendFactor: 1.0, duration: 0.05)
-        let restore = SKAction.colorize(withColorBlendFactor: 0.0, duration: 0.08)
-        let squash = SKAction.scaleX(to: 1.24, y: 0.78, duration: 0.05)
-        let bounceBack = SKAction.scaleX(to: 1.0, y: 1.0, duration: 0.08)
-        spriteNode.run(SKAction.sequence([flashWhite, restore]))
-        bodyContainer.run(SKAction.sequence([squash, bounceBack]))
+        let tintRed = SKAction.colorize(with: .red, colorBlendFactor: 0.85, duration: 0.06)
+        let clear = SKAction.colorize(withColorBlendFactor: 0.0, duration: 0.12)
+        let wobble = SKAction.sequence([
+            SKAction.moveBy(x: -4, y: 0, duration: 0.03),
+            SKAction.moveBy(x: 8, y: 0, duration: 0.03),
+            SKAction.moveBy(x: -4, y: 0, duration: 0.03)
+        ])
+        spriteNode.run(SKAction.group([SKAction.sequence([tintRed, clear]), wobble]))
     }
     
     func playHealPulse() {
-        let tintGreen = SKAction.colorize(with: .green, colorBlendFactor: 0.75, duration: 0.12)
-        let restore = SKAction.colorize(withColorBlendFactor: 0.0, duration: 0.14)
-        let scaleUp = SKAction.scale(to: 1.20, duration: 0.12)
-        let scaleDown = SKAction.scale(to: 1.0, duration: 0.14)
-        spriteNode.run(SKAction.sequence([tintGreen, restore]))
-        bodyContainer.run(SKAction.sequence([scaleUp, scaleDown]))
+        let tintGreen = SKAction.colorize(with: .green, colorBlendFactor: 0.75, duration: 0.08)
+        let clear = SKAction.colorize(withColorBlendFactor: 0.0, duration: 0.16)
+        let hop = SKAction.sequence([
+            SKAction.moveBy(x: 0, y: 5, duration: 0.09),
+            SKAction.moveBy(x: 0, y: -5, duration: 0.09)
+        ])
+        spriteNode.run(SKAction.group([SKAction.sequence([tintGreen, clear]), hop]))
     }
 }

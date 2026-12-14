@@ -97,9 +97,12 @@ final class GameScene: SKScene {
     private var crtOverlayNode: SKSpriteNode?
     private var isCRTEnabled: Bool = true
     
-    // Top Header UI
+    // Top Header & Telemetry Strip UI
     private let floorLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     private let phaseLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    private var floorProgressPips: [SKShapeNode] = []
+    private let telemetrySynergyLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    private let telemetryRelicLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     private let menuButton = SKShapeNode.retroPanel(
         size: CGSize(width: 68, height: 30),
         fillColor: SKColor(red: 0.14, green: 0.18, blue: 0.28, alpha: 1.0),
@@ -109,6 +112,10 @@ final class GameScene: SKScene {
     
     // Bottom Tactical Inspector Card UI
     private var inspectorCard = SKShapeNode()
+    private var inspectorCardWidth: CGFloat = 320
+    private let inspectorCardHeight: CGFloat = 120
+    private var portraitFrame = SKShapeNode()
+    private let portraitSprite = SKSpriteNode()
     private let unitTitleLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     private let unitStatsLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     private let skillDescLabel = SKLabelNode(fontNamed: "Menlo-Bold")
@@ -145,6 +152,7 @@ final class GameScene: SKScene {
     override func didMove(to view: SKView) {
         backgroundColor = SKColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1.0)
         calculateGridMetrics()
+        setupArenaBackdrop()
         setupPathPreviewNode()
         setupHUD()
         setupPauseOverlay()
@@ -155,6 +163,22 @@ final class GameScene: SKScene {
         } else {
             startNewRun()
         }
+    }
+    
+    private func setupArenaBackdrop() {
+        let boardW = tileSize * CGFloat(gridMap.columns) + 10
+        let boardH = tileSize * CGFloat(gridMap.rows) + 10
+        let arenaFrame = SKShapeNode.retroPanel(
+            size: CGSize(width: boardW, height: boardH),
+            fillColor: SKColor(red: 0.06, green: 0.08, blue: 0.13, alpha: 1.0),
+            borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.32)
+        )
+        arenaFrame.position = CGPoint(
+            x: gridOrigin.x + (tileSize * CGFloat(gridMap.columns)) / 2,
+            y: gridOrigin.y + (tileSize * CGFloat(gridMap.rows)) / 2
+        )
+        arenaFrame.zPosition = 0
+        addChild(arenaFrame)
     }
     
     private func setupCRTOverlay() {
@@ -186,7 +210,7 @@ final class GameScene: SKScene {
         
         gridOrigin = CGPoint(
             x: (size.width - totalGridWidth) / 2.0,
-            y: (size.height - totalGridHeight) / 2.0 + 44
+            y: (size.height - totalGridHeight) / 2.0 + 38
         )
     }
     
@@ -199,9 +223,42 @@ final class GameScene: SKScene {
     
     private func setupHUD() {
         let gridTopY = gridOrigin.y + (tileSize * CGFloat(gridMap.rows))
-        let headerY = gridTopY + 34
         let headerWidth = tileSize * CGFloat(gridMap.columns)
+        inspectorCardWidth = headerWidth
         
+        // Top Telemetry Strip (Synergy + Relics)
+        let telemetryY = gridTopY + 74
+        let telemetryStrip = SKShapeNode.retroPanel(
+            size: CGSize(width: headerWidth, height: 24),
+            fillColor: SKColor(red: 0.07, green: 0.09, blue: 0.15, alpha: 1.0),
+            borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.55),
+            innerBorder: false
+        )
+        telemetryStrip.position = CGPoint(x: size.width / 2, y: telemetryY)
+        telemetryStrip.zPosition = 20
+        telemetryStrip.name = "telemetryStrip"
+        addChild(telemetryStrip)
+        
+        telemetrySynergyLabel.fontSize = 8.4
+        telemetrySynergyLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+        telemetrySynergyLabel.horizontalAlignmentMode = .left
+        telemetrySynergyLabel.verticalAlignmentMode = .center
+        telemetrySynergyLabel.position = CGPoint(x: -headerWidth / 2 + 10, y: 0)
+        telemetrySynergyLabel.zPosition = 2
+        telemetrySynergyLabel.name = "telemetryStrip"
+        telemetryStrip.addChild(telemetrySynergyLabel)
+        
+        telemetryRelicLabel.fontSize = 8.4
+        telemetryRelicLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        telemetryRelicLabel.horizontalAlignmentMode = .right
+        telemetryRelicLabel.verticalAlignmentMode = .center
+        telemetryRelicLabel.position = CGPoint(x: headerWidth / 2 - 10, y: 0)
+        telemetryRelicLabel.zPosition = 2
+        telemetryRelicLabel.name = "telemetryStrip"
+        telemetryStrip.addChild(telemetryRelicLabel)
+        
+        // Main Top Header Card
+        let headerY = gridTopY + 34
         let headerCard = SKShapeNode.retroPanel(
             size: CGSize(width: headerWidth, height: 50),
             fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
@@ -211,18 +268,31 @@ final class GameScene: SKScene {
         headerCard.zPosition = 20
         addChild(headerCard)
         
-        floorLabel.fontSize = 9.8
+        floorLabel.fontSize = 9.5
         floorLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
         floorLabel.horizontalAlignmentMode = .left
-        floorLabel.position = CGPoint(x: -headerWidth / 2 + 12, y: 6)
+        floorLabel.position = CGPoint(x: -headerWidth / 2 + 12, y: 7)
         floorLabel.zPosition = 2
         headerCard.addChild(floorLabel)
         
-        phaseLabel.fontSize = 15
+        phaseLabel.fontSize = 14.5
         phaseLabel.horizontalAlignmentMode = .left
         phaseLabel.position = CGPoint(x: -headerWidth / 2 + 12, y: -14)
         phaseLabel.zPosition = 2
         headerCard.addChild(phaseLabel)
+        
+        // 5-Floor Progress Track
+        floorProgressPips.removeAll()
+        for f in 1...maxFloors {
+            let pipW: CGFloat = f == maxFloors ? 14 : 11
+            let pip = SKShapeNode(rectOf: CGSize(width: pipW, height: 7))
+            pip.position = CGPoint(x: headerWidth / 2 - 154 + CGFloat(f - 1) * 16, y: -10)
+            pip.lineWidth = 1.0
+            pip.strokeColor = .white
+            pip.zPosition = 2
+            headerCard.addChild(pip)
+            floorProgressPips.append(pip)
+        }
         
         menuButton.position = CGPoint(x: headerWidth / 2 - 44, y: 0)
         menuButton.zPosition = 2
@@ -237,12 +307,10 @@ final class GameScene: SKScene {
         menuLabel.name = "menuButton"
         menuButton.addChild(menuLabel)
         
-        let cardWidth = headerWidth
-        let cardHeight: CGFloat = 118
+        // Bottom Tactical Inspector Card
         let cardY = gridOrigin.y - 68
-        
         inspectorCard = SKShapeNode.retroPanel(
-            size: CGSize(width: cardWidth, height: cardHeight),
+            size: CGSize(width: headerWidth, height: inspectorCardHeight),
             fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.75)
         )
@@ -250,23 +318,38 @@ final class GameScene: SKScene {
         inspectorCard.zPosition = 20
         addChild(inspectorCard)
         
-        unitTitleLabel.fontSize = 12
+        // Unit Mini-Portrait Frame inside Inspector Card
+        portraitFrame = SKShapeNode.retroPanel(
+            size: CGSize(width: 40, height: 40),
+            fillColor: SKColor(red: 0.05, green: 0.07, blue: 0.12, alpha: 1.0),
+            borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.85),
+            innerBorder: false
+        )
+        portraitFrame.position = CGPoint(x: -headerWidth / 2 + 30, y: inspectorCardHeight / 2 - 30)
+        portraitFrame.zPosition = 2
+        portraitFrame.isHidden = true
+        portraitSprite.size = CGSize(width: 32, height: 32)
+        portraitSprite.zPosition = 2
+        portraitFrame.addChild(portraitSprite)
+        inspectorCard.addChild(portraitFrame)
+        
+        unitTitleLabel.fontSize = 11.5
         unitTitleLabel.fontColor = .white
         unitTitleLabel.horizontalAlignmentMode = .left
-        unitTitleLabel.position = CGPoint(x: -cardWidth / 2 + 12, y: cardHeight / 2 - 20)
+        unitTitleLabel.position = CGPoint(x: -headerWidth / 2 + 12, y: inspectorCardHeight / 2 - 20)
         unitTitleLabel.zPosition = 2
         inspectorCard.addChild(unitTitleLabel)
         
-        unitStatsLabel.fontSize = 10
+        unitStatsLabel.fontSize = 9.6
         unitStatsLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
         unitStatsLabel.horizontalAlignmentMode = .left
-        unitStatsLabel.position = CGPoint(x: -cardWidth / 2 + 12, y: cardHeight / 2 - 36)
+        unitStatsLabel.position = CGPoint(x: -headerWidth / 2 + 12, y: inspectorCardHeight / 2 - 36)
         unitStatsLabel.zPosition = 2
         inspectorCard.addChild(unitStatsLabel)
         
         for i in 0..<5 {
             let pip = SKShapeNode(rectOf: CGSize(width: 11, height: 8))
-            pip.position = CGPoint(x: cardWidth / 2 - 78 + CGFloat(i) * 15, y: cardHeight / 2 - 17)
+            pip.position = CGPoint(x: headerWidth / 2 - 78 + CGFloat(i) * 15, y: inspectorCardHeight / 2 - 17)
             pip.lineWidth = 1.0
             pip.strokeColor = .white
             pip.zPosition = 2
@@ -274,20 +357,20 @@ final class GameScene: SKScene {
             hudApPips.append(pip)
         }
         
-        setupSkillTab(skill1Tab, text: "SKILL 1", name: "skill1Tab", xPos: -cardWidth / 2 + 48, yPos: cardHeight / 2 - 55)
-        setupSkillTab(skill2Tab, text: "SKILL 2", name: "skill2Tab", xPos: -cardWidth / 2 + 126, yPos: cardHeight / 2 - 55)
+        setupSkillTab(skill1Tab, text: "SKILL 1", name: "skill1Tab", xPos: -headerWidth / 2 + 48, yPos: inspectorCardHeight / 2 - 56)
+        setupSkillTab(skill2Tab, text: "SKILL 2", name: "skill2Tab", xPos: -headerWidth / 2 + 126, yPos: inspectorCardHeight / 2 - 56)
         
-        skillDescLabel.fontSize = 10
+        skillDescLabel.fontSize = 9.8
         skillDescLabel.fontColor = SKColor(white: 0.90, alpha: 1.0)
         skillDescLabel.numberOfLines = 2
-        skillDescLabel.preferredMaxLayoutWidth = cardWidth - 24
+        skillDescLabel.preferredMaxLayoutWidth = headerWidth - 24
         skillDescLabel.horizontalAlignmentMode = .left
         skillDescLabel.verticalAlignmentMode = .top
-        skillDescLabel.position = CGPoint(x: -cardWidth / 2 + 12, y: cardHeight / 2 - 70)
+        skillDescLabel.position = CGPoint(x: -headerWidth / 2 + 12, y: inspectorCardHeight / 2 - 71)
         skillDescLabel.zPosition = 2
         inspectorCard.addChild(skillDescLabel)
         
-        let buttonsY = cardY - cardHeight / 2 - 28
+        let buttonsY = cardY - inspectorCardHeight / 2 - 28
         
         skillButton.position = CGPoint(x: size.width / 2 - 84, y: buttonsY)
         skillButton.zPosition = 20
@@ -347,6 +430,7 @@ final class GameScene: SKScene {
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
         )
         modal.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        modal.name = "modalCard"
         pauseOverlay.addChild(modal)
         
         let title = SKLabelNode(fontNamed: "Menlo-Bold")
@@ -406,6 +490,19 @@ final class GameScene: SKScene {
         summaryOverlay.zPosition = 80
         summaryOverlay.isHidden = true
         addChild(summaryOverlay)
+    }
+    
+    private func presentOverlayWithSpring(_ overlay: SKNode, modal: SKNode? = nil) {
+        overlay.isHidden = false
+        overlay.alpha = 0
+        overlay.run(SKAction.fadeIn(withDuration: 0.14))
+        if let target = modal ?? overlay.childNode(withName: "modalCard") {
+            target.setScale(0.88)
+            target.run(SKAction.sequence([
+                SKAction.scale(to: 1.02, duration: 0.11),
+                SKAction.scale(to: 1.0, duration: 0.07)
+            ]))
+        }
     }
     
     // MARK: - Persistence
@@ -503,7 +600,6 @@ final class GameScene: SKScene {
     // MARK: - Run Victory Summary Chronicle
     private func showRunSummaryOverlay() {
         summaryOverlay.removeAllChildren()
-        summaryOverlay.isHidden = false
         
         let dim = SKShapeNode(rectOf: size)
         dim.fillColor = SKColor(white: 0.0, alpha: 0.88)
@@ -591,6 +687,8 @@ final class GameScene: SKScene {
         btnTxt.name = "summaryTitleBtn"
         closeBtn.addChild(btnTxt)
         modal.addChild(closeBtn)
+        
+        presentOverlayWithSpring(summaryOverlay, modal: modal)
     }
     
     // MARK: - Spawn Portals & Boss Enrage Mechanics
@@ -620,6 +718,14 @@ final class GameScene: SKScene {
             portal.lineWidth = 2.0
             portal.position = pos
             portal.zPosition = 4
+            
+            let runeDim = (tileSize - 18) * 0.68
+            let innerRune = SKShapeNode(rectOf: CGSize(width: runeDim, height: runeDim))
+            innerRune.fillColor = .clear
+            innerRune.strokeColor = .cyan
+            innerRune.lineWidth = 1.4
+            innerRune.run(SKAction.repeatForever(SKAction.rotate(byAngle: .pi * 2, duration: 2.6)))
+            portal.addChild(innerRune)
             
             let lbl = SKLabelNode(fontNamed: "Menlo-Bold")
             lbl.text = "PORTAL"
@@ -754,7 +860,6 @@ final class GameScene: SKScene {
         SoundEngine.shared.play(.levelUp)
         unitPendingUpgrade = unit
         levelUpOverlay.removeAllChildren()
-        levelUpOverlay.isHidden = false
         
         let dim = SKShapeNode(rectOf: size)
         dim.fillColor = SKColor(white: 0.0, alpha: 0.88)
@@ -825,6 +930,7 @@ final class GameScene: SKScene {
         skillCard.position = CGPoint(x: 0, y: -66)
         modal.addChild(skillCard)
         
+        presentOverlayWithSpring(levelUpOverlay, modal: modal)
         return true
     }
     
@@ -839,7 +945,6 @@ final class GameScene: SKScene {
         SoundEngine.shared.play(.buffOrChest)
         offeredRelics = Array(available.prefix(2))
         relicOverlay.removeAllChildren()
-        relicOverlay.isHidden = false
         
         let dim = SKShapeNode(rectOf: size)
         dim.fillColor = SKColor(white: 0.0, alpha: 0.88)
@@ -885,6 +990,8 @@ final class GameScene: SKScene {
             optCard.position = CGPoint(x: 0, y: idx == 0 ? 18 : -66)
             modal.addChild(optCard)
         }
+        
+        presentOverlayWithSpring(relicOverlay, modal: modal)
     }
     
     private func applySelectedRelic(_ relic: RunRelic) {
@@ -1054,6 +1161,7 @@ final class GameScene: SKScene {
         banner.position = CGPoint(x: size.width / 2, y: gridOrigin.y + (tileSize * 3))
         banner.zPosition = 45
         banner.alpha = 0
+        banner.setScale(0.90)
         
         let lbl = SKLabelNode(fontNamed: "Menlo-Bold")
         lbl.text = title
@@ -1065,8 +1173,8 @@ final class GameScene: SKScene {
         addChild(banner)
         
         banner.run(SKAction.sequence([
-            SKAction.fadeIn(withDuration: 0.15),
-            SKAction.wait(forDuration: 0.90),
+            SKAction.group([SKAction.fadeIn(withDuration: 0.14), SKAction.scale(to: 1.0, duration: 0.14)]),
+            SKAction.wait(forDuration: 0.85),
             SKAction.fadeOut(withDuration: 0.20),
             SKAction.removeFromParent()
         ]))
@@ -1254,9 +1362,62 @@ final class GameScene: SKScene {
         }
     }
     
+    private func configureInspectorPortrait(for unit: UnitModel?) {
+        guard let unit = unit else {
+            portraitFrame.isHidden = true
+            unitTitleLabel.position = CGPoint(x: -inspectorCardWidth / 2 + 12, y: inspectorCardHeight / 2 - 20)
+            unitStatsLabel.position = CGPoint(x: -inspectorCardWidth / 2 + 12, y: inspectorCardHeight / 2 - 36)
+            skillDescLabel.position = CGPoint(x: -inspectorCardWidth / 2 + 12, y: inspectorCardHeight / 2 - 71)
+            skillDescLabel.preferredMaxLayoutWidth = inspectorCardWidth - 24
+            return
+        }
+        
+        portraitFrame.isHidden = false
+        portraitFrame.strokeColor = unit.team == .player
+            ? SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.90)
+            : SKColor(red: 0.95, green: 0.28, blue: 0.35, alpha: 0.95)
+        
+        portraitSprite.removeAllActions()
+        let frames = PixelSpriteRenderer.shared.idleFrames(for: unit.unitClass)
+        portraitSprite.texture = frames.first
+        if frames.count >= 2 {
+            portraitSprite.run(SKAction.repeatForever(SKAction.animate(with: frames, timePerFrame: 0.42)))
+        }
+        
+        let leftOffset = -inspectorCardWidth / 2 + 58
+        unitTitleLabel.position = CGPoint(x: leftOffset, y: inspectorCardHeight / 2 - 20)
+        unitStatsLabel.position = CGPoint(x: leftOffset, y: inspectorCardHeight / 2 - 36)
+        skill1Tab.position = CGPoint(x: leftOffset + 36, y: inspectorCardHeight / 2 - 56)
+        skill2Tab.position = CGPoint(x: leftOffset + 114, y: inspectorCardHeight / 2 - 56)
+        skillDescLabel.position = CGPoint(x: leftOffset, y: inspectorCardHeight / 2 - 71)
+        skillDescLabel.preferredMaxLayoutWidth = inspectorCardWidth - 72
+    }
+    
     private func updateHUD() {
         let odSuffix = isOverdriveMode ? "[OD]" : ""
         floorLabel.text = "\(floorTitle(for: currentFloor))\(odSuffix) • T\(totalTurns)"
+        
+        // Update Top Telemetry Strip
+        telemetrySynergyLabel.text = "DUO: \(activeSynergy.rawValue)"
+        if activeRelics.isEmpty {
+            telemetryRelicLabel.text = "RELICS: NONE"
+        } else {
+            telemetryRelicLabel.text = "RELICS (\(activeRelics.count)): " + activeRelics.map { $0.rawValue }.joined(separator: " • ")
+        }
+        
+        // Update 5-Floor Progress Pips
+        for (idx, pip) in floorProgressPips.enumerated() {
+            let floorIdx = idx + 1
+            if floorIdx < currentFloor {
+                pip.fillColor = SKColor(red: 0.14, green: 0.88, blue: 0.48, alpha: 1.0)
+            } else if floorIdx == currentFloor {
+                pip.fillColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
+            } else if floorIdx == maxFloors {
+                pip.fillColor = SKColor(red: 0.55, green: 0.14, blue: 0.20, alpha: 1.0)
+            } else {
+                pip.fillColor = SKColor(white: 0.18, alpha: 0.9)
+            }
+        }
         
         hudApPips.forEach { $0.isHidden = true }
         skill1Tab.isHidden = true
@@ -1270,6 +1431,7 @@ final class GameScene: SKScene {
             phaseLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
             
             if let enemy = inspectedEnemy {
+                configureInspectorPortrait(for: enemy)
                 inspectorCard.strokeColor = SKColor(red: 0.95, green: 0.25, blue: 0.35, alpha: 1.0)
                 unitTitleLabel.text = "FOE: \(enemy.name.uppercased())"
                 unitStatsLabel.text = "HP \(enemy.currentHP)/\(enemy.maxHP) | ATK \(enemy.attackDamage) | RNG \(enemy.attackRange)"
@@ -1287,6 +1449,7 @@ final class GameScene: SKScene {
             unitStatsLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
             
             if let unit = selectedUnit {
+                configureInspectorPortrait(for: unit)
                 let passiveTag = (unit.hasUnlockedPassive || unit.hasUnlockedMastery) ? "★" : ""
                 let empowerTag = shadowBlinkEmpowerIDs.contains(unit.id) ? "[+12]" : ""
                 let atkCost = unit.basicAttackAPCost
@@ -1365,6 +1528,7 @@ final class GameScene: SKScene {
                     actionButton.alpha = 1.0
                 }
             } else {
+                configureInspectorPortrait(for: nil)
                 unitTitleLabel.text = "TAP HERO TO ACT • TAP FOE FOR INTEL"
                 unitStatsLabel.text = activeSynergy.hudSummary
                 if !spawnPortals.isEmpty {
@@ -1372,7 +1536,7 @@ final class GameScene: SKScene {
                 } else if activeRelics.isEmpty {
                     skillDescLabel.text = "Match [1] Foe to ⚠[1] Red Tile Intent & shift for Friendly Fire!"
                 } else {
-                    skillDescLabel.text = "Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
+                    skillDescLabel.text = activeRelics.map { "\($0.rawValue): \($0.description)" }.joined(separator: " | ")
                 }
                 
                 if lastMoveSnapshot != nil {
@@ -1392,6 +1556,7 @@ final class GameScene: SKScene {
             }
             
         case .enemyTurn:
+            configureInspectorPortrait(for: nil)
             phaseLabel.text = "ENEMY TURN"
             phaseLabel.fontColor = SKColor(red: 0.95, green: 0.28, blue: 0.32, alpha: 1.0)
             actionButtonLabel.text = "WAIT..."
@@ -1402,6 +1567,7 @@ final class GameScene: SKScene {
             skillDescLabel.text = "Shocked foes lose 1 AP; Poisoned foes take 12 DoT."
             
         case .victory:
+            configureInspectorPortrait(for: nil)
             skillButton.isHidden = true
             actionButton.alpha = 1.0
             actionButton.fillColor = SKColor(red: 0.12, green: 0.54, blue: 0.34, alpha: 1.0)
@@ -1422,6 +1588,7 @@ final class GameScene: SKScene {
             }
             
         case .defeat:
+            configureInspectorPortrait(for: nil)
             skillButton.isHidden = true
             phaseLabel.text = "PARTY FALLEN"
             phaseLabel.fontColor = SKColor(red: 0.95, green: 0.25, blue: 0.30, alpha: 1.0)
@@ -1554,9 +1721,15 @@ final class GameScene: SKScene {
         
         guard !isAnimating else { return }
         
+        if tappedNodes.contains(where: { $0.name == "telemetryStrip" }), currentPhase == .playerTurn {
+            SoundEngine.shared.play(.tap)
+            clearSelection()
+            return
+        }
+        
         if tappedNodes.contains(where: { $0.name == "menuButton" }) {
             SoundEngine.shared.play(.tap)
-            pauseOverlay.isHidden = false
+            presentOverlayWithSpring(pauseOverlay)
             return
         }
         
@@ -2994,11 +3167,9 @@ final class GameScene: SKScene {
         clearSelection()
         currentPhase = .enemyTurn
         
-        // 1. Resolve Spawn Telegraph Portals
         resolveSpawnPortals()
         if checkWinOrLoseCondition() { return }
         
-        // 2. Poison DoT
         for enemy in units where enemy.team == .enemy && enemy.isAlive && enemy.poisonTurns > 0 {
             enemy.poisonTurns -= 1
             enemy.currentHP = max(0, enemy.currentHP - 12)
@@ -3014,7 +3185,6 @@ final class GameScene: SKScene {
         checkBossEnrageTrigger()
         if checkWinOrLoseCondition() { return }
         
-        // 3. Resolve Locked Enemy Intents (Skipped if enemy is in Stasis!)
         let aliveEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         var resolvedAnyIntent = false
         var preservedStasisIntents: [UUID: ActiveEnemyIntent] = [:]
@@ -3064,7 +3234,6 @@ final class GameScene: SKScene {
         clearHighlights()
         if checkWinOrLoseCondition() { return }
         
-        // 4. Regenerate Enemy AP
         let remainingEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         for enemy in remainingEnemies {
             let baseAP = enemy.unitClass == .shadowAssassin ? 4 : 3
