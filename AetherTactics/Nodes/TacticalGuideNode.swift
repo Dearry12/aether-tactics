@@ -6,28 +6,53 @@ final class TacticalGuideNode: SKNode {
         self.zPosition = 85
         setupUI(sceneSize: sceneSize)
     }
-    
+
     required init?(coder aDecoder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
-    
+
+    private func makeRetroPanel(
+        size: CGSize,
+        fillColor: SKColor,
+        borderColor: SKColor,
+        innerBorder: Bool = true
+    ) -> SKShapeNode {
+        let panel = SKShapeNode(rectOf: size, cornerRadius: 4)
+        panel.fillColor = fillColor
+        panel.strokeColor = borderColor
+        panel.lineWidth = 2.0
+
+        if innerBorder {
+            let insetW = max(4, size.width - 8)
+            let insetH = max(4, size.height - 8)
+            let inner = SKShapeNode(rectOf: CGSize(width: insetW, height: insetH), cornerRadius: 2)
+            inner.fillColor = .clear
+            inner.strokeColor = borderColor.withAlphaComponent(0.35)
+            inner.lineWidth = 1.0
+            inner.zPosition = 1
+            panel.addChild(inner)
+        }
+
+        return panel
+    }
+
     private func setupUI(sceneSize: CGSize) {
         let dim = SKShapeNode(rectOf: sceneSize)
         dim.fillColor = SKColor(white: 0.0, alpha: 0.88)
         dim.strokeColor = .clear
         dim.position = CGPoint(x: sceneSize.width / 2, y: sceneSize.height / 2)
         addChild(dim)
-        
+
         let panelW = sceneSize.width - 36
         let panelH: CGFloat = 430
-        let modal = SKShapeNode.retroPanel(
+        let modal = makeRetroPanel(
             size: CGSize(width: panelW, height: panelH),
             fillColor: SKColor(red: 0.07, green: 0.09, blue: 0.15, alpha: 1.0),
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
         )
         modal.position = CGPoint(x: sceneSize.width / 2, y: sceneSize.height / 2)
         addChild(modal)
-        
+
         let title = SKLabelNode(fontNamed: "Menlo-Bold")
         title.text = "== TACTICAL FIELD GUIDE =="
         title.fontSize = 14
@@ -35,7 +60,7 @@ final class TacticalGuideNode: SKNode {
         title.position = CGPoint(x: 0, y: panelH / 2 - 32)
         title.zPosition = 2
         modal.addChild(title)
-        
+
         let entries: [(PixelSpriteKey, String, String, SKColor)] = [
             (
                 .skeletonIdle1,
@@ -62,11 +87,11 @@ final class TacticalGuideNode: SKNode {
                 SKColor(red: 0.18, green: 0.92, blue: 0.58, alpha: 1.0)
             )
         ]
-        
+
         let rowW = panelW - 28
         for (idx, item) in entries.enumerated() {
             let yPos = (panelH / 2 - 86) - CGFloat(idx) * 76
-            let rowBox = SKShapeNode.retroPanel(
+            let rowBox = makeRetroPanel(
                 size: CGSize(width: rowW, height: 66),
                 fillColor: SKColor(red: 0.10, green: 0.13, blue: 0.21, alpha: 1.0),
                 borderColor: item.3.withAlphaComponent(0.75),
@@ -75,12 +100,12 @@ final class TacticalGuideNode: SKNode {
             rowBox.position = CGPoint(x: 0, y: yPos)
             rowBox.zPosition = 2
             modal.addChild(rowBox)
-            
+
             let tex = PixelSpriteRenderer.shared.texture(for: item.0)
             let icon = SKSpriteNode(texture: tex, size: CGSize(width: 34, height: 34))
             icon.position = CGPoint(x: -rowW / 2 + 24, y: 0)
             rowBox.addChild(icon)
-            
+
             let headLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             headLbl.text = item.1
             headLbl.fontSize = 10.5
@@ -88,7 +113,7 @@ final class TacticalGuideNode: SKNode {
             headLbl.horizontalAlignmentMode = .left
             headLbl.position = CGPoint(x: -rowW / 2 + 48, y: 12)
             rowBox.addChild(headLbl)
-            
+
             let bodyLbl = SKLabelNode(fontNamed: "Menlo-Bold")
             bodyLbl.text = item.2
             bodyLbl.fontSize = 8.8
@@ -100,8 +125,8 @@ final class TacticalGuideNode: SKNode {
             bodyLbl.position = CGPoint(x: -rowW / 2 + 48, y: 5)
             rowBox.addChild(bodyLbl)
         }
-        
-        let closeBtn = SKShapeNode.retroPanel(
+
+        let closeBtn = makeRetroPanel(
             size: CGSize(width: 180, height: 38),
             fillColor: SKColor(red: 0.0, green: 0.62, blue: 0.88, alpha: 1.0),
             borderColor: .white,
@@ -110,7 +135,7 @@ final class TacticalGuideNode: SKNode {
         closeBtn.position = CGPoint(x: 0, y: -panelH / 2 + 34)
         closeBtn.zPosition = 2
         closeBtn.name = "closeGuideBtn"
-        
+
         let closeLbl = SKLabelNode(fontNamed: "Menlo-Bold")
         closeLbl.text = "GOT IT!"
         closeLbl.fontSize = 12

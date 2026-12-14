@@ -24,9 +24,11 @@ extension TileNode {
         let assetName = useTealAccent ? "tile_floor_teal" : "tile_floor_stone"
         guard let tex = AetherAssetHelper.texture(named: assetName) else { return }
 
+        tex.filteringMode = .nearest
+
         let floorNode = SKSpriteNode(texture: tex, size: tileSize)
         floorNode.name = "base_floor_asset"
-        floorNode.zPosition = -5
+        floorNode.zPosition = 1.2
         addChild(floorNode)
     }
 
@@ -41,10 +43,12 @@ extension TileNode {
 
         guard let tex = AetherAssetHelper.texture(named: propName) else { return }
 
+        tex.filteringMode = .nearest
+
         let propNode = SKSpriteNode(texture: tex)
         propNode.name = "arena_prop_asset"
         propNode.alpha = alpha
-        propNode.zPosition = -2
+        propNode.zPosition = 1.5
 
         let targetSide = min(tileSize.width, tileSize.height) * scaleFactor
         let maxDim = max(tex.size().width, tex.size().height, 1)
@@ -53,24 +57,25 @@ extension TileNode {
         addChild(propNode)
     }
 
-    /// Memasang sprite Aether Barrel di atas tile.
+    /// Mengganti sprite obstacle/terrain dengan Aether Barrel (bukan menimpa).
     func applyAetherBarrelAsset(tileSize: CGSize) {
-        childNode(withName: "aether_barrel_asset")?.removeFromParent()
-
         guard let tex = AetherAssetHelper.texture(named: "prop_barrel") else { return }
 
-        let barrel = SKSpriteNode(texture: tex)
-        barrel.name = "aether_barrel_asset"
-        barrel.zPosition = 2
+        tex.filteringMode = .nearest
 
         let targetSide = min(tileSize.width, tileSize.height) * 0.72
         let maxDim = max(tex.size().width, tex.size().height, 1)
-        barrel.setScale(targetSide / maxDim)
+        let scale = targetSide / maxDim
 
-        AetherAssetHelper.applyIdleMotion(to: barrel, bobHeight: 1.0, period: 0.9)
-        addChild(barrel)
+        terrainSprite.removeAllActions()
+        terrainSprite.texture = tex
+        terrainSprite.size = CGSize(width: tex.size().width * scale, height: tex.size().height * scale)
+        terrainSprite.isHidden = false
+
+        AetherAssetHelper.applyIdleMotion(to: terrainSprite, bobHeight: 1.0, period: 0.9)
     }
 }
+
 
 
 final class TileNode: SKNode {
@@ -164,6 +169,10 @@ final class TileNode: SKNode {
         intentLabel.verticalAlignmentMode = .center
         intentBadge.addChild(intentLabel)
         addChild(intentBadge)
+        
+        applyBaseFloorAsset(useTealAccent: false, tileSize: CGSize(width: size, height: size))
+        applyArenaPropAsset(propName: "prop_motes", tileSize: CGSize(width: size, height: size), alpha: 0.35, scaleFactor: 0.55)
+
     }
     
     required init?(coder aDecoder: NSCoder) {
@@ -303,14 +312,23 @@ final class TileNode: SKNode {
             highlightOverlay.fillColor = SKColor(red: 0.95, green: 0.18, blue: 0.24, alpha: 0.24)
             highlightOverlay.strokeColor = SKColor(red: 1.0, green: 0.28, blue: 0.32, alpha: 0.95)
         case .movementRange(let cost):
-            highlightOverlay.fillColor = SKColor(red: 0.10, green: 0.78, blue: 0.42, alpha: 0.20)
+            highlightOverlay.fillColor = SKColor(red: 0.10, green: 0.78, blue: 0.42, alpha: 0.13)
             highlightOverlay.strokeColor = activeIntentText != nil
-                ? SKColor(red: 1.0, green: 0.35, blue: 0.35, alpha: 0.95)
-                : SKColor(red: 0.18, green: 0.92, blue: 0.52, alpha: 0.85)
+                ? SKColor(red: 1.0, green: 0.35, blue: 0.35, alpha: 0.90)
+                : SKColor(red: 0.18, green: 0.92, blue: 0.52, alpha: 0.75)
             costLabel.text = "-\(cost)"
             costLabel.fontColor = .white
-            costBadge.strokeColor = SKColor(red: 0.22, green: 0.95, blue: 0.55, alpha: 0.95)
+            costBadge.strokeColor = SKColor(red: 0.22, green: 0.95, blue: 0.55, alpha: 0.90)
             costBadge.isHidden = false
+        case .attackRange:
+            highlightOverlay.fillColor = SKColor(red: 0.95, green: 0.22, blue: 0.28, alpha: 0.18)
+            highlightOverlay.strokeColor = SKColor(red: 1.0, green: 0.35, blue: 0.40, alpha: 0.95)
+            highlightOverlay.lineWidth = 2.2
+        case .skillRange:
+            highlightOverlay.fillColor = SKColor(red: 0.62, green: 0.28, blue: 0.96, alpha: 0.18)
+            highlightOverlay.strokeColor = SKColor(red: 0.82, green: 0.55, blue: 1.0, alpha: 0.95)
+            highlightOverlay.lineWidth = 2.2
+
         case .movePreview(let cost):
             highlightOverlay.fillColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.28)
             highlightOverlay.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
@@ -323,14 +341,6 @@ final class TileNode: SKNode {
             costLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
             costBadge.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
             costBadge.isHidden = false
-        case .attackRange:
-            highlightOverlay.fillColor = SKColor(red: 0.95, green: 0.22, blue: 0.28, alpha: 0.28)
-            highlightOverlay.strokeColor = SKColor(red: 1.0, green: 0.32, blue: 0.36, alpha: 1.0)
-            highlightOverlay.lineWidth = 2.5
-        case .skillRange:
-            highlightOverlay.fillColor = SKColor(red: 0.62, green: 0.28, blue: 0.96, alpha: 0.26)
-            highlightOverlay.strokeColor = SKColor(red: 0.82, green: 0.55, blue: 1.0, alpha: 1.0)
-            highlightOverlay.lineWidth = 2.5
         case .selected:
             highlightOverlay.fillColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 0.14)
             highlightOverlay.strokeColor = .white

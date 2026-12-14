@@ -99,6 +99,7 @@ final class MainMenuScene: SKScene {
         setupPartySelector()
         setupOverdriveAndActionButtons()
         updatePartySelectionVisuals()
+        applyRuinsBackground()
     }
     
     private func setupBackgroundGrid() {

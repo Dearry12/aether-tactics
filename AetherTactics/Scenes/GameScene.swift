@@ -190,6 +190,15 @@ final class GameScene: SKScene {
         backgroundColor = SKColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1.0)
         calculateGridMetrics()
         setupArenaBackdrop()
+        
+        applyBoardCornerFrames(
+            boardOrigin: gridOrigin,
+            boardSize: CGSize(
+                width: tileSize * CGFloat(gridMap.columns),
+                height: tileSize * CGFloat(gridMap.rows)
+            )
+        )
+
         setupPathPreviewNode()
         setupHUD()
         setupPauseOverlay()
@@ -247,9 +256,11 @@ final class GameScene: SKScene {
         
         gridOrigin = CGPoint(
             x: (size.width - totalGridWidth) / 2.0,
-            y: (size.height - totalGridHeight) / 2.0 + 38
+            y: (size.height - totalGridHeight) / 2.0 + 26
         )
     }
+
+
     
     private func setupPathPreviewNode() {
         pathPreviewLine.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.95)

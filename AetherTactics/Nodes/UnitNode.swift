@@ -28,36 +28,56 @@ enum AetherSpriteCatalog {
 }
 
 extension UnitNode {
-    /// Memasang sprite unit & animasi idle di atas area HP bar.
+    /// Mengganti sprite prosedural bawaan dengan aset kustom (bukan menumpuk).
     func applyUnitSpriteAsset(
         unitKey: String,
         tileSize: CGSize,
         isBoss: Bool = false,
-        yOffsetAboveBar: CGFloat = 6
+        yOffsetAboveBar: CGFloat = 4
     ) {
         childNode(withName: "unit_custom_sprite")?.removeFromParent()
 
         guard let assetName = AetherSpriteCatalog.unitAssetName(forKey: unitKey),
               let tex = AetherAssetHelper.texture(named: assetName) else {
+            spriteNode.isHidden = false
             return
         }
 
-        let sprite = SKSpriteNode(texture: tex)
+        // Sembunyikan sprite prosedural agar tidak terlihat menumpuk di belakang aset kustom
+        spriteNode.removeAllActions()
+        spriteNode.isHidden = true
+
+        tex.filteringMode = .nearest
+
+        let texW = max(tex.size().width, 1)
+        let texH = max(tex.size().height, 1)
+        let aspect = texW / texH
+
+        let maxHeight = min(tileSize.width, tileSize.height) * (isBoss ? 0.85 : 0.66)
+        let maxWidth = tileSize.width * 0.76
+
+        var finalHeight = maxHeight
+        var finalWidth = finalHeight * aspect
+        if finalWidth > maxWidth {
+            finalWidth = maxWidth
+            finalHeight = finalWidth / max(aspect, 0.1)
+        }
+
+        let sprite = SKSpriteNode(texture: tex, size: CGSize(width: finalWidth, height: finalHeight))
         sprite.name = "unit_custom_sprite"
-        sprite.zPosition = 4
-
-        let baseRatio: CGFloat = isBoss ? 0.95 : 0.78
-        let targetSide = min(tileSize.width, tileSize.height) * baseRatio
-        let maxDim = max(tex.size().width, tex.size().height, 1)
-        sprite.setScale(targetSide / maxDim)
-
-        // Geser sedikit ke atas agar tidak menabrak HP bar di bagian bawah tile
+        sprite.zPosition = 2
         sprite.position = CGPoint(x: 0, y: yOffsetAboveBar)
 
-        AetherAssetHelper.applyIdleMotion(to: sprite, bobHeight: isBoss ? 1.2 : 1.8, period: isBoss ? 0.95 : 0.72)
+        AetherAssetHelper.applyIdleMotion(
+            to: sprite,
+            bobHeight: isBoss ? 0.9 : 1.2,
+            period: isBoss ? 0.95 : 0.72
+        )
         addChild(sprite)
     }
 }
+
+
 
 
 final class UnitNode: SKNode {
@@ -135,13 +155,14 @@ final class UnitNode: SKNode {
         self.intentPill.zPosition = 8
         self.intentPill.isHidden = true
         
-        self.previewPill = SKShapeNode(rectOf: CGSize(width: tileSize + 8, height: 14))
+        self.previewPill = SKShapeNode(rectOf: CGSize(width: tileSize + 10, height: 14))
         self.previewPill.fillColor = SKColor(red: 0.06, green: 0.08, blue: 0.14, alpha: 0.96)
         self.previewPill.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
         self.previewPill.lineWidth = 1.2
-        self.previewPill.position = CGPoint(x: 0, y: tileSize / 2 + 12)
+        self.previewPill.position = CGPoint(x: 0, y: tileSize / 2 + 19)
         self.previewPill.zPosition = 12
         self.previewPill.isHidden = true
+
         
         super.init()
         
@@ -180,6 +201,13 @@ final class UnitNode: SKNode {
         addChild(previewPill)
         
         updateStatsDisplay()
+        
+        applyUnitSpriteAsset(
+            unitKey: model.unitClass.rawValue,
+            tileSize: CGSize(width: tileSize, height: tileSize),
+            isBoss: model.unitClass == .golemBoss
+        )
+
     }
     
     required init?(coder aDecoder: NSCoder) {
