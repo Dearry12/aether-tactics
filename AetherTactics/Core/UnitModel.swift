@@ -20,6 +20,51 @@ enum ActiveSkillSlot {
     case skill2
 }
 
+enum DuoSynergy: String {
+    case stormBastion = "STORM BASTION"
+    case bloodFlank = "BLOOD FLANK"
+    case toxicConduit = "TOXIC CONDUIT"
+    case tacticalSquad = "TACTICAL SQUAD"
+    
+    static func resolve(for classes: [UnitClass]) -> DuoSynergy {
+        let set = Set(classes)
+        if set.contains(.vanguard) && set.contains(.arcanist) {
+            return .stormBastion
+        } else if set.contains(.vanguard) && set.contains(.shadowblade) {
+            return .bloodFlank
+        } else if set.contains(.arcanist) && set.contains(.shadowblade) {
+            return .toxicConduit
+        }
+        return .tacticalSquad
+    }
+    
+    var menuBannerText: String {
+        switch self {
+        case .stormBastion:
+            return "DUO [STORM BASTION]: Bash inflicts ⚡SHOCK!"
+        case .bloodFlank:
+            return "DUO [BLOOD FLANK]: Flanking Crits heal +8 HP!"
+        case .toxicConduit:
+            return "DUO [TOXIC CONDUIT]: Resonance deals 38 AoE!"
+        case .tacticalSquad:
+            return "DUO: Balanced Tactical Squad"
+        }
+    }
+    
+    var hudSummary: String {
+        switch self {
+        case .stormBastion:
+            return "Duo [STORM BASTION]: Shield Bash inflicts ⚡SHOCK."
+        case .bloodFlank:
+            return "Duo [BLOOD FLANK]: Flanking Crits heal party +8 HP."
+        case .toxicConduit:
+            return "Duo [TOXIC CONDUIT]: Resonance blasts deal 38 AoE DMG."
+        case .tacticalSquad:
+            return "Push/Swap enemies out of red tiles or combo SHOCK + POISON!"
+        }
+    }
+}
+
 enum RunRelic: String, CaseIterable, Equatable, Codable {
     case vampiricFang = "Vampiric Fang"
     case chronoBoots = "Chrono Boots"

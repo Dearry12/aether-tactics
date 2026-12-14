@@ -1,4 +1,5 @@
 import SpriteKit
+import UIKit
 
 final class GameScene: SKScene {
     private struct MoveSnapshot {
@@ -24,6 +25,7 @@ final class GameScene: SKScene {
     var isOverdriveMode: Bool = false
     var restoredSaveState: SavedRunState?
     
+    private var activeSynergy: DuoSynergy = .tacticalSquad
     private var activeRelics: [RunRelic] = []
     private var shadowBlinkEmpowerIDs: Set<UUID> = []
     private var flankingRefundUsedIDs: Set<UUID> = []
@@ -83,6 +85,8 @@ final class GameScene: SKScene {
     private var isAnimating: Bool = false
     
     private let pathPreviewLine = SKShapeNode()
+    private var crtOverlayNode: SKSpriteNode?
+    private var isCRTEnabled: Bool = true
     
     // Top Header UI
     private let floorLabel = SKLabelNode(fontNamed: "Menlo-Bold")
@@ -121,6 +125,7 @@ final class GameScene: SKScene {
     // Overlays
     private let pauseOverlay = SKNode()
     private let soundToggleLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    private let crtToggleLabel = SKLabelNode(fontNamed: "Menlo-Bold")
     private let levelUpOverlay = SKNode()
     private var unitPendingUpgrade: UnitModel?
     private let relicOverlay = SKNode()
@@ -133,12 +138,32 @@ final class GameScene: SKScene {
         setupPathPreviewNode()
         setupHUD()
         setupPauseOverlay()
+        setupCRTOverlay()
         
         if let saved = restoredSaveState {
             resumeFromSavedRun(saved)
         } else {
             startNewRun()
         }
+    }
+    
+    private func setupCRTOverlay() {
+        let renderer = UIGraphicsImageRenderer(size: size)
+        let img = renderer.image { ctx in
+            UIColor(white: 0.0, alpha: 0.14).setFill()
+            var y: CGFloat = 0
+            while y < size.height {
+                ctx.fill(CGRect(x: 0, y: y, width: size.width, height: 1.2))
+                y += 3.0
+            }
+        }
+        let tex = SKTexture(image: img)
+        let crt = SKSpriteNode(texture: tex, size: size)
+        crt.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        crt.zPosition = 95
+        crt.isUserInteractionEnabled = false
+        addChild(crt)
+        crtOverlayNode = crt
     }
     
     private func calculateGridMetrics() {
@@ -307,7 +332,7 @@ final class GameScene: SKScene {
         pauseOverlay.addChild(dim)
         
         let modal = SKShapeNode.retroPanel(
-            size: CGSize(width: 264, height: 356),
+            size: CGSize(width: 264, height: 398),
             fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
         )
@@ -318,21 +343,22 @@ final class GameScene: SKScene {
         title.text = "== PAUSE MENU =="
         title.fontSize = 16
         title.fontColor = .white
-        title.position = CGPoint(x: 0, y: 138)
+        title.position = CGPoint(x: 0, y: 162)
         title.zPosition = 2
         modal.addChild(title)
         
         let items: [(String, String, CGFloat, SKColor)] = [
-            ("RESUME QUEST", "resumeBtn", 86, SKColor(red: 0.0, green: 0.62, blue: 0.88, alpha: 1.0)),
-            ("FIELD GUIDE (?)", "guideMenuBtn", 34, SKColor(red: 0.18, green: 0.26, blue: 0.36, alpha: 1.0)),
-            ("CHIPTUNE: ON", "soundBtn", -18, SKColor(red: 0.14, green: 0.22, blue: 0.32, alpha: 1.0)),
-            ("RESTART RUN", "restartRunBtn", -70, SKColor(red: 0.18, green: 0.20, blue: 0.28, alpha: 1.0)),
-            ("SAVE & TITLE", "homeBtn", -122, SKColor(red: 0.45, green: 0.14, blue: 0.18, alpha: 1.0))
+            ("RESUME QUEST", "resumeBtn", 112, SKColor(red: 0.0, green: 0.62, blue: 0.88, alpha: 1.0)),
+            ("FIELD GUIDE (?)", "guideMenuBtn", 62, SKColor(red: 0.18, green: 0.26, blue: 0.36, alpha: 1.0)),
+            ("CHIPTUNE: ON", "soundBtn", 12, SKColor(red: 0.14, green: 0.22, blue: 0.32, alpha: 1.0)),
+            ("CRT FILTER: ON", "crtBtn", -38, SKColor(red: 0.14, green: 0.22, blue: 0.32, alpha: 1.0)),
+            ("RESTART RUN", "restartRunBtn", -88, SKColor(red: 0.18, green: 0.20, blue: 0.28, alpha: 1.0)),
+            ("SAVE & TITLE", "homeBtn", -138, SKColor(red: 0.45, green: 0.14, blue: 0.18, alpha: 1.0))
         ]
         
         for (label, name, yPos, color) in items {
             let btn = SKShapeNode.retroPanel(
-                size: CGSize(width: 210, height: 38),
+                size: CGSize(width: 210, height: 36),
                 fillColor: color,
                 borderColor: .white,
                 innerBorder: false
@@ -341,9 +367,16 @@ final class GameScene: SKScene {
             btn.zPosition = 2
             btn.name = name
             
-            let txt = name == "soundBtn" ? soundToggleLabel : SKLabelNode(fontNamed: "Menlo-Bold")
+            let txt: SKLabelNode
+            if name == "soundBtn" {
+                txt = soundToggleLabel
+            } else if name == "crtBtn" {
+                txt = crtToggleLabel
+            } else {
+                txt = SKLabelNode(fontNamed: "Menlo-Bold")
+            }
             txt.text = label
-            txt.fontSize = 11.5
+            txt.fontSize = 11
             txt.fontColor = .white
             txt.verticalAlignmentMode = .center
             txt.name = name
@@ -402,8 +435,10 @@ final class GameScene: SKScene {
         enemyIntents.removeAll()
         units.removeAll()
         
+        var loadedClasses: [UnitClass] = []
         for (idx, hData) in saved.heroes.enumerated() {
             let uClass = UnitClass(rawValue: hData.unitClassRaw) ?? .vanguard
+            loadedClasses.append(uClass)
             let startCoord = idx == 0 ? GridCoord(x: 1, y: 0) : GridCoord(x: 4, y: 0)
             let hero = UnitModel.createHero(uClass, at: startCoord)
             hero.maxHP = hData.maxHP
@@ -417,6 +452,7 @@ final class GameScene: SKScene {
             hero.hasUnlockedMastery = hData.hasUnlockedMastery ?? false
             units.append(hero)
         }
+        activeSynergy = DuoSynergy.resolve(for: loadedClasses)
         
         setupFloor(currentFloor, existingMap: saved.savedGrid)
     }
@@ -426,6 +462,19 @@ final class GameScene: SKScene {
         DispatchQueue.main.asyncAfter(deadline: .now() + duration) { [weak self] in
             self?.speed = 1.0
         }
+    }
+    
+    private func triggerResonanceFlash() {
+        let flash = SKShapeNode(rectOf: size)
+        flash.fillColor = SKColor(red: 1.0, green: 0.94, blue: 0.55, alpha: 0.42)
+        flash.strokeColor = .clear
+        flash.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        flash.zPosition = 55
+        addChild(flash)
+        flash.run(SKAction.sequence([
+            SKAction.fadeOut(withDuration: 0.18),
+            SKAction.removeFromParent()
+        ]))
     }
     
     // MARK: - Level Up & Relic Drafting Modals
@@ -623,6 +672,7 @@ final class GameScene: SKScene {
         
         let hero1Class = selectedPartyClasses.first ?? .vanguard
         let hero2Class = selectedPartyClasses.count > 1 ? selectedPartyClasses[1] : .arcanist
+        activeSynergy = DuoSynergy.resolve(for: [hero1Class, hero2Class])
         
         let hero1 = UnitModel.createHero(hero1Class, at: GridCoord(x: 1, y: 0))
         let hero2 = UnitModel.createHero(hero2Class, at: GridCoord(x: 4, y: 0))
@@ -1013,9 +1063,9 @@ final class GameScene: SKScene {
                 }
             } else {
                 unitTitleLabel.text = "TAP HERO TO ACT • TAP FOE FOR INTEL"
-                unitStatsLabel.text = "Match [1] Foe to ⚠[1] Red Tile Intent!"
+                unitStatsLabel.text = activeSynergy.hudSummary
                 skillDescLabel.text = activeRelics.isEmpty
-                    ? "Push/Swap enemies out of red tiles or combo SHOCK + POISON!"
+                    ? "Match [1] Foe to ⚠[1] Red Tile Intent & shift for Friendly Fire!"
                     : "Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
                 
                 if lastMoveSnapshot != nil {
@@ -1163,6 +1213,11 @@ final class GameScene: SKScene {
             } else if tappedNodes.contains(where: { $0.name == "soundBtn" }) {
                 SoundEngine.shared.isMuted.toggle()
                 soundToggleLabel.text = SoundEngine.shared.isMuted ? "CHIPTUNE: OFF" : "CHIPTUNE: ON"
+                SoundEngine.shared.play(.tap)
+            } else if tappedNodes.contains(where: { $0.name == "crtBtn" }) {
+                isCRTEnabled.toggle()
+                crtOverlayNode?.isHidden = !isCRTEnabled
+                crtToggleLabel.text = isCRTEnabled ? "CRT FILTER: ON" : "CRT FILTER: OFF"
                 SoundEngine.shared.play(.tap)
             } else if tappedNodes.contains(where: { $0.name == "restartRunBtn" }) {
                 SoundEngine.shared.play(.tap)
@@ -1406,7 +1461,12 @@ final class GameScene: SKScene {
                         actionTargetCoords.insert(c)
                         tileNodes[c]?.setHighlight(.skillRange)
                         if let occupant = units.first(where: { $0.isAlive && $0.coord == c }) {
-                            unitNodes[occupant.id]?.setDamagePreview("SWAP", isCrit: true)
+                            let shiftOutcome = evaluateIntentShiftOutcome(caster: unit, slot: .skill1, target: occupant)
+                            let label = shiftOutcome.badgeSuffix.isEmpty ? "SWAP" : "SWAP\(shiftOutcome.badgeSuffix)"
+                            unitNodes[occupant.id]?.setDamagePreview(label, isCrit: true)
+                            for (victimID, dmg) in shiftOutcome.friendlyFireVictims {
+                                unitNodes[victimID]?.setDamagePreview("FF! -\(dmg)", isCrit: true)
+                            }
                         }
                     }
                 }
@@ -1415,8 +1475,12 @@ final class GameScene: SKScene {
                     if unit.coord.manhattanDistance(to: enemy.coord) <= range {
                         actionTargetCoords.insert(enemy.coord)
                         tileNodes[enemy.coord]?.setHighlight(.skillRange)
-                        let previewTxt = skillPreviewText(for: unit, slot: selectedSkillSlot, target: enemy)
+                        let shiftOutcome = evaluateIntentShiftOutcome(caster: unit, slot: selectedSkillSlot, target: enemy)
+                        let previewTxt = skillPreviewText(for: unit, slot: selectedSkillSlot, target: enemy) + shiftOutcome.badgeSuffix
                         unitNodes[enemy.id]?.setDamagePreview(previewTxt, isCrit: true)
+                        for (victimID, dmg) in shiftOutcome.friendlyFireVictims {
+                            unitNodes[victimID]?.setDamagePreview("FF! -\(dmg)", isCrit: true)
+                        }
                     }
                 }
             }
@@ -1468,6 +1532,80 @@ final class GameScene: SKScene {
         }
     }
     
+    // MARK: - Real-Time Intent Shift & Friendly Fire Simulation
+    private struct IntentShiftOutcome {
+        let badgeSuffix: String
+        let friendlyFireVictims: [(UUID, Int)]
+    }
+    
+    private func evaluateIntentShiftOutcome(caster: UnitModel, slot: ActiveSkillSlot, target: UnitModel) -> IntentShiftOutcome {
+        guard target.team == .enemy,
+              let intent = enemyIntents[target.id],
+              !intent.isAoE,
+              !intent.targetCoords.isEmpty else {
+            return IntentShiftOutcome(badgeSuffix: "", friendlyFireVictims: [])
+        }
+        
+        var delta: GridCoord?
+        switch (caster.unitClass, slot) {
+        case (.vanguard, .skill1):
+            let dx = target.coord.x - caster.coord.x
+            let dy = target.coord.y - caster.coord.y
+            let maxPush = caster.hasUnlockedMastery ? 2 : 1
+            var cursor = target.coord
+            var steps = 0
+            for _ in 0..<maxPush {
+                let next = GridCoord(x: cursor.x + dx, y: cursor.y + dy)
+                if !gridMap.isWalkable(next) || units.contains(where: { $0.isAlive && $0.id != target.id && $0.coord == next }) {
+                    break
+                }
+                cursor = next
+                steps += 1
+            }
+            if steps > 0 {
+                delta = GridCoord(x: dx * steps, y: dy * steps)
+            }
+        case (.arcanist, .skill2):
+            let stepX = (caster.coord.x - target.coord.x).signum()
+            let stepY = (caster.coord.y - target.coord.y).signum()
+            let candidateDelta = abs(caster.coord.x - target.coord.x) >= abs(caster.coord.y - target.coord.y)
+                ? GridCoord(x: stepX, y: 0)
+                : GridCoord(x: 0, y: stepY)
+            let pullCoord = GridCoord(x: target.coord.x + candidateDelta.x, y: target.coord.y + candidateDelta.y)
+            if gridMap.isWalkable(pullCoord) && !units.contains(where: { $0.isAlive && $0.coord == pullCoord }) {
+                delta = candidateDelta
+            }
+        case (.shadowblade, .skill1):
+            delta = GridCoord(x: caster.coord.x - target.coord.x, y: caster.coord.y - target.coord.y)
+        default:
+            break
+        }
+        
+        guard let d = delta else {
+            return IntentShiftOutcome(badgeSuffix: "", friendlyFireVictims: [])
+        }
+        
+        let shiftedTargets = intent.targetCoords.map { GridCoord(x: $0.x + d.x, y: $0.y + d.y) }
+        var ffVictims: [(UUID, Int)] = []
+        for foe in units where foe.isAlive && foe.team == .enemy && foe.id != target.id {
+            if shiftedTargets.contains(foe.coord) {
+                ffVictims.append((foe.id, intent.damage))
+            }
+        }
+        
+        if !ffVictims.isEmpty {
+            return IntentShiftOutcome(badgeSuffix: "->FF!", friendlyFireVictims: ffVictims)
+        }
+        
+        let wasHittingHero = units.contains { $0.isAlive && $0.team == .player && intent.targetCoords.contains($0.coord) }
+        let willHitHero = units.contains { $0.isAlive && $0.team == .player && shiftedTargets.contains($0.coord) }
+        if wasHittingHero && !willHitHero {
+            return IntentShiftOutcome(badgeSuffix: "->SAVE!", friendlyFireVictims: [])
+        }
+        
+        return IntentShiftOutcome(badgeSuffix: "", friendlyFireVictims: [])
+    }
+    
     private func skillPreviewText(for unit: UnitModel, slot: ActiveSkillSlot, target: UnitModel) -> String {
         switch (unit.unitClass, slot) {
         case (.vanguard, .skill1):
@@ -1481,10 +1619,12 @@ final class GameScene: SKScene {
             return "-\(unit.attackDamage)"
         case (.arcanist, .skill2):
             let dmg = unit.attackDamage + 10
-            return target.poisonTurns > 0 ? "⚡-\(dmg)+28" : "-\(dmg) PULL"
+            let resDmg = activeSynergy == .toxicConduit ? 38 : 28
+            return target.poisonTurns > 0 ? "⚡-\(dmg)+\(resDmg)" : "-\(dmg) PULL"
         case (.shadowblade, .skill2):
             let dmg = max(15, unit.attackDamage - 6)
-            return target.shockTurns > 0 ? "⚡-\(dmg)+28" : "-\(dmg) PSN"
+            let resDmg = activeSynergy == .toxicConduit ? 38 : 28
+            return target.shockTurns > 0 ? "⚡-\(dmg)+\(resDmg)" : "-\(dmg) PSN"
         default:
             return ""
         }
@@ -1499,9 +1639,11 @@ final class GameScene: SKScene {
             target.shockTurns = 0
             target.poisonTurns = 0
             
+            let resonanceDmg = activeSynergy == .toxicConduit ? 38 : 28
             SoundEngine.shared.play(.levelUp)
             SoundEngine.shared.triggerHaptic(.heavy)
             triggerMicroHitstop(duration: 0.055)
+            triggerResonanceFlash()
             spawnShockwaveRing(at: pos, color: .yellow)
             spawnImpactParticles(at: pos, color: .yellow)
             shakeScreen(intensity: 10)
@@ -1509,11 +1651,11 @@ final class GameScene: SKScene {
             
             let blastTargets = units.filter { $0.isAlive && $0.team == .enemy && $0.coord.manhattanDistance(to: target.coord) <= 1 }
             for foe in blastTargets {
-                foe.currentHP = max(0, foe.currentHP - 28)
+                foe.currentHP = max(0, foe.currentHP - resonanceDmg)
                 if let fNode = unitNodes[foe.id] {
                     fNode.updateStatsDisplay()
                     fNode.playHitFlash()
-                    showFloatingText("-28", color: .yellow, at: fNode.position)
+                    showFloatingText("-\(resonanceDmg)", color: .yellow, at: fNode.position)
                 }
                 if !foe.isAlive {
                     handleUnitDefeated(foe, killer: sourceHero)
@@ -1746,10 +1888,22 @@ final class GameScene: SKScene {
             let finalDamage = preview.damage
             let flanked = preview.isFlanking
             
-            if flanked && attacker.unitClass == .shadowblade && attacker.hasUnlockedMastery && !self.flankingRefundUsedIDs.contains(attacker.id) {
-                self.flankingRefundUsedIDs.insert(attacker.id)
-                attacker.currentAP = min(attacker.maxAP, attacker.currentAP + 1)
-                attackerNode.updateStatsDisplay()
+            if flanked {
+                if attacker.unitClass == .shadowblade && attacker.hasUnlockedMastery && !self.flankingRefundUsedIDs.contains(attacker.id) {
+                    self.flankingRefundUsedIDs.insert(attacker.id)
+                    attacker.currentAP = min(attacker.maxAP, attacker.currentAP + 1)
+                    attackerNode.updateStatsDisplay()
+                }
+                if self.activeSynergy == .bloodFlank {
+                    for hero in self.units where hero.team == .player && hero.isAlive {
+                        hero.currentHP = min(hero.maxHP, hero.currentHP + 8)
+                        if let hNode = self.unitNodes[hero.id] {
+                            hNode.updateStatsDisplay()
+                            hNode.playHealPulse()
+                            self.showFloatingText("+8 HP", color: .green, at: hNode.position)
+                        }
+                    }
+                }
             }
             
             target.currentHP = max(0, target.currentHP - finalDamage)
@@ -1953,7 +2107,11 @@ final class GameScene: SKScene {
                     }
                     self.shakeScreen(intensity: 8)
                     
-                    if !target.isAlive { self.handleUnitDefeated(target, killer: attacker) }
+                    if !target.isAlive {
+                        self.handleUnitDefeated(target, killer: attacker)
+                    } else if self.activeSynergy == .stormBastion {
+                        self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
+                    }
                     if !other.isAlive { self.handleUnitDefeated(other, killer: attacker) }
                     self.finishPlayerSkill(attacker: attacker)
                 } else {
@@ -1967,6 +2125,9 @@ final class GameScene: SKScene {
                     if !target.isAlive {
                         self.handleUnitDefeated(target, killer: attacker)
                     } else {
+                        if self.activeSynergy == .stormBastion {
+                            self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
+                        }
                         self.triggerTileEffect(at: currentPos, for: target)
                     }
                     self.finishPlayerSkill(attacker: attacker)
@@ -2081,14 +2242,21 @@ final class GameScene: SKScene {
             handleUnitDefeated(primaryTarget, killer: caster)
         } else {
             applyElementalEffect(to: primaryTarget, element: .shock, sourceHero: caster)
-            let stepX = (caster.coord.x - primaryTarget.coord.x).signum()
-            let stepY = (caster.coord.y - primaryTarget.coord.y).signum()
-            let pullCoord = abs(caster.coord.x - primaryTarget.coord.x) >= abs(caster.coord.y - primaryTarget.coord.y)
-                ? GridCoord(x: primaryTarget.coord.x + stepX, y: primaryTarget.coord.y)
-                : GridCoord(x: primaryTarget.coord.x, y: primaryTarget.coord.y + stepY)
+            let oldCoord = primaryTarget.coord
+            let stepX = (caster.coord.x - oldCoord.x).signum()
+            let stepY = (caster.coord.y - oldCoord.y).signum()
+            let pullCoord = abs(caster.coord.x - oldCoord.x) >= abs(caster.coord.y - oldCoord.y)
+                ? GridCoord(x: oldCoord.x + stepX, y: oldCoord.y)
+                : GridCoord(x: oldCoord.x, y: oldCoord.y + stepY)
             
             if gridMap.isWalkable(pullCoord) && !units.contains(where: { $0.isAlive && $0.coord == pullCoord }) {
+                let dx = pullCoord.x - oldCoord.x
+                let dy = pullCoord.y - oldCoord.y
                 primaryTarget.coord = pullCoord
+                if var intent = enemyIntents[primaryTarget.id], !intent.isAoE {
+                    intent.targetCoords = intent.targetCoords.map { GridCoord(x: $0.x + dx, y: $0.y + dy) }
+                    enemyIntents[primaryTarget.id] = intent
+                }
                 primaryNode.run(SKAction.move(to: screenPosition(for: pullCoord), duration: 0.14)) { [weak self] in
                     self?.triggerTileEffect(at: pullCoord, for: primaryTarget)
                 }
@@ -2145,8 +2313,15 @@ final class GameScene: SKScene {
         
         if let swapTarget = units.first(where: { $0.isAlive && $0.coord == destination }),
            let swapNode = unitNodes[swapTarget.id] {
+            let dx = startCoord.x - destination.x
+            let dy = startCoord.y - destination.y
             rogue.coord = destination
             swapTarget.coord = startCoord
+            
+            if var intent = enemyIntents[swapTarget.id], !intent.isAoE {
+                intent.targetCoords = intent.targetCoords.map { GridCoord(x: $0.x + dx, y: $0.y + dy) }
+                enemyIntents[swapTarget.id] = intent
+            }
             
             rogueNode.run(SKAction.move(to: destPos, duration: 0.14))
             swapNode.run(SKAction.move(to: startPos, duration: 0.14)) { [weak self] in

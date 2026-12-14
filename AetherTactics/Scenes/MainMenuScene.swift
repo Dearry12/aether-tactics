@@ -26,6 +26,8 @@ final class MainMenuScene: SKScene {
     
     private var heroCards: [UnitClass: SKShapeNode] = [:]
     private let partySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    private let synergySummaryLabel = SKLabelNode(fontNamed: "Menlo-Bold")
+    
     private let overdriveButton = SKShapeNode.retroPanel(
         size: CGSize(width: 268, height: 34),
         fillColor: SKColor(red: 0.14, green: 0.18, blue: 0.26, alpha: 1.0),
@@ -147,7 +149,7 @@ final class MainMenuScene: SKScene {
         prompt.text = "SELECT 2-HERO SQUAD:"
         prompt.fontSize = 11
         prompt.fontColor = .white
-        prompt.position = CGPoint(x: size.width / 2, y: size.height - 212)
+        prompt.position = CGPoint(x: size.width / 2, y: size.height - 210)
         prompt.zPosition = 10
         addChild(prompt)
         
@@ -159,9 +161,9 @@ final class MainMenuScene: SKScene {
         
         let cardW = size.width - 42
         for (index, item) in roster.enumerated() {
-            let yPos = size.height - 256 - CGFloat(index) * 66
+            let yPos = size.height - 252 - CGFloat(index) * 64
             let card = SKShapeNode.retroPanel(
-                size: CGSize(width: cardW, height: 56),
+                size: CGSize(width: cardW, height: 54),
                 fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
                 borderColor: SKColor(white: 1.0, alpha: 0.25)
             )
@@ -205,9 +207,15 @@ final class MainMenuScene: SKScene {
         
         partySummaryLabel.fontSize = 10.5
         partySummaryLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 446)
+        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 434)
         partySummaryLabel.zPosition = 10
         addChild(partySummaryLabel)
+        
+        synergySummaryLabel.fontSize = 9.2
+        synergySummaryLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        synergySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 452)
+        synergySummaryLabel.zPosition = 10
+        addChild(synergySummaryLabel)
     }
     
     private func setupOverdriveAndActionButtons() {
@@ -290,6 +298,7 @@ final class MainMenuScene: SKScene {
         }
         let names = selectedClasses.map { $0.rawValue.uppercased() }.joined(separator: " + ")
         partySummaryLabel.text = "PARTY: \(names)"
+        synergySummaryLabel.text = DuoSynergy.resolve(for: selectedClasses).menuBannerText
     }
     
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
