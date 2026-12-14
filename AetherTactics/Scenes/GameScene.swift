@@ -1,6 +1,43 @@
 import SpriteKit
 import UIKit
 
+extension GameScene {
+    /// Memasang frame_corner di 4 sudut papan grid.
+    func applyBoardCornerFrames(boardOrigin: CGPoint, boardSize: CGSize, cornerSize: CGFloat = 22) {
+        childNode(withName: "board_corner_frames")?.removeFromParent()
+
+        guard let tex = AetherAssetHelper.texture(named: "frame_corner") else { return }
+
+        let holder = SKNode()
+        holder.name = "board_corner_frames"
+        holder.zPosition = 3
+
+        let halfW = cornerSize * 0.5
+        let halfH = cornerSize * 0.5
+
+        let corners: [(CGPoint, CGFloat)] = [
+            // Kiri atas
+            (CGPoint(x: boardOrigin.x + halfW, y: boardOrigin.y + boardSize.height - halfH), 0),
+            // Kanan atas
+            (CGPoint(x: boardOrigin.x + boardSize.width - halfW, y: boardOrigin.y + boardSize.height - halfH), -.pi / 2),
+            // Kanan bawah
+            (CGPoint(x: boardOrigin.x + boardSize.width - halfW, y: boardOrigin.y + halfH), .pi),
+            // Kiri bawah
+            (CGPoint(x: boardOrigin.x + halfW, y: boardOrigin.y + halfH), .pi / 2)
+        ]
+
+        for (pos, angle) in corners {
+            let corner = SKSpriteNode(texture: tex, size: CGSize(width: cornerSize, height: cornerSize))
+            corner.position = pos
+            corner.zRotation = angle
+            holder.addChild(corner)
+        }
+
+        addChild(holder)
+    }
+}
+
+
 final class GameScene: SKScene {
     private struct MoveSnapshot {
         let unitID: UUID

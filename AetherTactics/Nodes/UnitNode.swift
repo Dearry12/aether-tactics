@@ -1,5 +1,65 @@
 import SpriteKit
 
+enum AetherSpriteCatalog {
+    static func unitAssetName(forKey rawKey: String) -> String? {
+        switch rawKey.lowercased() {
+        case "vanguard": return "unit_vanguard"
+        case "arcanist": return "unit_arcanist"
+        case "shadowblade", "rogue": return "unit_shadowblade"
+        case "chronomancer", "time": return "unit_chronomancer"
+        case "skeleton", "skeleton_minion": return "unit_skeleton"
+        case "assassin", "shadow_assassin": return "unit_assassin"
+        case "necro", "necro_mage": return "unit_necro"
+        case "golem", "golem_boss", "boss": return "unit_golem"
+        default: return nil
+        }
+    }
+
+    static func relicAssetName(forKey rawKey: String) -> String? {
+        let normalized = rawKey.lowercased().replacingOccurrences(of: " ", with: "_")
+        switch normalized {
+        case "mirror_shield", "mirrorshield": return "relic_mirror_shield"
+        case "tesla_coil", "teslacoil": return "relic_tesla_coil"
+        case "venom_vial", "venomvial": return "relic_venom_vial"
+        case "aether_hourglass", "aetherhourglass", "hourglass": return "relic_aether_hourglass"
+        default: return nil
+        }
+    }
+}
+
+extension UnitNode {
+    /// Memasang sprite unit & animasi idle di atas area HP bar.
+    func applyUnitSpriteAsset(
+        unitKey: String,
+        tileSize: CGSize,
+        isBoss: Bool = false,
+        yOffsetAboveBar: CGFloat = 6
+    ) {
+        childNode(withName: "unit_custom_sprite")?.removeFromParent()
+
+        guard let assetName = AetherSpriteCatalog.unitAssetName(forKey: unitKey),
+              let tex = AetherAssetHelper.texture(named: assetName) else {
+            return
+        }
+
+        let sprite = SKSpriteNode(texture: tex)
+        sprite.name = "unit_custom_sprite"
+        sprite.zPosition = 4
+
+        let baseRatio: CGFloat = isBoss ? 0.95 : 0.78
+        let targetSide = min(tileSize.width, tileSize.height) * baseRatio
+        let maxDim = max(tex.size().width, tex.size().height, 1)
+        sprite.setScale(targetSide / maxDim)
+
+        // Geser sedikit ke atas agar tidak menabrak HP bar di bagian bawah tile
+        sprite.position = CGPoint(x: 0, y: yOffsetAboveBar)
+
+        AetherAssetHelper.applyIdleMotion(to: sprite, bobHeight: isBoss ? 1.2 : 1.8, period: isBoss ? 0.95 : 0.72)
+        addChild(sprite)
+    }
+}
+
+
 final class UnitNode: SKNode {
     let model: UnitModel
     private let tileSize: CGFloat

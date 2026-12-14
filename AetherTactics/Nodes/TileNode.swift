@@ -16,6 +16,63 @@ enum TileHighlight {
     case selected
 }
 
+extension TileNode {
+    /// Memasang tekstur dasar ubin arena (fallback ke tampilan bawaan jika nil).
+    func applyBaseFloorAsset(useTealAccent: Bool, tileSize: CGSize) {
+        childNode(withName: "base_floor_asset")?.removeFromParent()
+
+        let assetName = useTealAccent ? "tile_floor_teal" : "tile_floor_stone"
+        guard let tex = AetherAssetHelper.texture(named: assetName) else { return }
+
+        let floorNode = SKSpriteNode(texture: tex, size: tileSize)
+        floorNode.name = "base_floor_asset"
+        floorNode.zPosition = -5
+        addChild(floorNode)
+    }
+
+    /// Menambahkan dekorasi halus (rubble / motes / brazier) tanpa menabrak unit & HP bar.
+    func applyArenaPropAsset(
+        propName: String,
+        tileSize: CGSize,
+        alpha: CGFloat = 0.55,
+        scaleFactor: CGFloat = 0.65
+    ) {
+        childNode(withName: "arena_prop_asset")?.removeFromParent()
+
+        guard let tex = AetherAssetHelper.texture(named: propName) else { return }
+
+        let propNode = SKSpriteNode(texture: tex)
+        propNode.name = "arena_prop_asset"
+        propNode.alpha = alpha
+        propNode.zPosition = -2
+
+        let targetSide = min(tileSize.width, tileSize.height) * scaleFactor
+        let maxDim = max(tex.size().width, tex.size().height, 1)
+        propNode.setScale(targetSide / maxDim)
+
+        addChild(propNode)
+    }
+
+    /// Memasang sprite Aether Barrel di atas tile.
+    func applyAetherBarrelAsset(tileSize: CGSize) {
+        childNode(withName: "aether_barrel_asset")?.removeFromParent()
+
+        guard let tex = AetherAssetHelper.texture(named: "prop_barrel") else { return }
+
+        let barrel = SKSpriteNode(texture: tex)
+        barrel.name = "aether_barrel_asset"
+        barrel.zPosition = 2
+
+        let targetSide = min(tileSize.width, tileSize.height) * 0.72
+        let maxDim = max(tex.size().width, tex.size().height, 1)
+        barrel.setScale(targetSide / maxDim)
+
+        AetherAssetHelper.applyIdleMotion(to: barrel, bobHeight: 1.0, period: 0.9)
+        addChild(barrel)
+    }
+}
+
+
 final class TileNode: SKNode {
     let coord: GridCoord
     private let tileSize: CGFloat
@@ -280,6 +337,7 @@ final class TileNode: SKNode {
             highlightOverlay.lineWidth = 2.5
         }
     }
+    
     
     // MARK: - 8-Bit Procedural Pixel Terrain Icons
     private static func waterAltTexture() -> SKTexture {

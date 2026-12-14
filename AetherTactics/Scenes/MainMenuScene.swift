@@ -31,6 +31,36 @@ extension SKShapeNode {
     }
 }
 
+extension MainMenuScene {
+    func setupMenuBackground() {
+        childNode(withName: "menu_bg_container")?.removeFromParent()
+
+        let container = SKNode()
+        container.name = "menu_bg_container"
+        container.zPosition = -20
+        addChild(container)
+
+        if let bgTex = AetherAssetHelper.texture(named: "menu_bg_ruins") {
+            let bgSprite = SKSpriteNode(texture: bgTex)
+            bgSprite.position = CGPoint(x: frame.midX, y: frame.midY)
+
+            // Skala aspect-fill agar menutup layar portrait dengan rapi
+            let widthRatio = frame.width / max(bgTex.size().width, 1)
+            let heightRatio = frame.height / max(bgTex.size().height, 1)
+            let scale = max(widthRatio, heightRatio)
+            bgSprite.setScale(scale)
+            container.addChild(bgSprite)
+
+            // Scrim gelap tipis agar frame cyan/emas & teks menu tetap kontras
+            let scrim = SKSpriteNode(color: UIColor(white: 0.05, alpha: 0.35), size: frame.size)
+            scrim.position = CGPoint(x: frame.midX, y: frame.midY)
+            scrim.zPosition = 1
+            container.addChild(scrim)
+        }
+    }
+}
+
+
 final class MainMenuScene: SKScene {
     private var selectedClasses: [UnitClass] = [.vanguard, .chronomancer]
     private var isOverdriveSelected: Bool = false

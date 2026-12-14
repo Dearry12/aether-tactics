@@ -13,6 +13,53 @@ enum PixelSpriteKey: Hashable {
     case tileFloor, tileObstacle, tileChest, tileTrap, tileShrine, tileWater
 }
 
+enum AetherAssetHelper {
+    /// Memuat tekstur dari Assets.xcassets dengan mode Nearest Neighbor agar pixel art tajam.
+    static func texture(named name: String) -> SKTexture? {
+        guard let image = UIImage(named: name) else { return nil }
+        let tex = SKTexture(image: image)
+        tex.filteringMode = .nearest
+        return tex
+    }
+
+    /// Animasi idle (bobbing naik-turun + napas squash & stretch) agar PNG tunggal terasa hidup.
+    static func applyIdleMotion(
+        to node: SKNode,
+        bobHeight: CGFloat = 1.8,
+        period: TimeInterval = 0.75
+    ) {
+        node.removeAction(forKey: "aether_idle")
+
+        let up = SKAction.moveBy(x: 0, y: bobHeight, duration: period * 0.5)
+        up.timingMode = .easeInEaseOut
+        let bob = SKAction.sequence([up, up.reversed()])
+
+        let stretch = SKAction.scaleX(to: 1.03, y: 0.97, duration: period * 0.5)
+        stretch.timingMode = .easeInEaseOut
+        let squash = SKAction.scaleX(to: 0.97, y: 1.03, duration: period * 0.5)
+        squash.timingMode = .easeInEaseOut
+        let breath = SKAction.sequence([stretch, squash])
+
+        node.run(SKAction.repeatForever(SKAction.group([bob, breath])), withKey: "aether_idle")
+    }
+
+    /// Gerak maju cepat (lunge) saat menyerang lalu kembali ke posisi awal.
+    static func applyLunge(to node: SKNode, toward delta: CGVector) {
+        let forward = SKAction.move(by: delta, duration: 0.08)
+        forward.timingMode = .easeOut
+        let back = SKAction.move(by: CGVector(dx: -delta.dx, dy: -delta.dy), duration: 0.12)
+        back.timingMode = .easeIn
+        node.run(SKAction.sequence([forward, back]), withKey: "aether_lunge")
+    }
+
+    /// Flash warna singkat saat unit menerima damage.
+    static func applyHitFlash(to sprite: SKSpriteNode, color: UIColor = .white) {
+        let colorize = SKAction.colorize(with: color, colorBlendFactor: 0.75, duration: 0.06)
+        let restore = SKAction.colorize(withColorBlendFactor: 0.0, duration: 0.10)
+        sprite.run(SKAction.sequence([colorize, restore]), withKey: "aether_flash")
+    }
+}
+
 final class PixelSpriteRenderer {
     static let shared = PixelSpriteRenderer()
     
