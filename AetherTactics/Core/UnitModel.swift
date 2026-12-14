@@ -51,12 +51,13 @@ final class UnitModel: Identifiable {
     var attackDamage: Int
     var attacksThisTurn: Int = 0
     
-    // Progression & Skill Tree
+    // Progression & Tactical Traits
     var level: Int = 1
     var currentXP: Int = 0
     var pendingLevelUps: Int = 0
     var hasUnlockedSkill2: Bool = false
     var hasUnlockedPassive: Bool = false
+    var hasUnlockedMastery: Bool = false
     
     // Elemental Status Effects
     var shockTurns: Int = 0
@@ -69,7 +70,6 @@ final class UnitModel: Identifiable {
         return unitClass == .shadowblade ? 4 : 3
     }
     
-    /// Biaya AP progresif: serangan ke-1 = 1 AP, ke-2 = 2 AP, dst.
     var basicAttackAPCost: Int {
         return min(3, attacksThisTurn + 1)
     }
@@ -137,13 +137,15 @@ final class UnitModel: Identifiable {
     func skillDescription(slot: ActiveSkillSlot) -> String {
         switch (unitClass, slot) {
         case (.vanguard, .skill1):
-            return "Shield Bash (2 AP): Push 1 tile (25 DMG). Wall/Unit slam = 45/35 DMG!"
+            let dist = hasUnlockedMastery ? 2 : 1
+            return "Shield Bash (2 AP): Push \(dist) tile(s) (25 DMG). Wall/Unit slam = 45/35!"
         case (.vanguard, .skill2):
             return "Iron Cleave (2 AP): Hits all adjacent foes (\(attackDamage) DMG) & +15 HP."
         case (.arcanist, .skill1):
             return "Aether Mend (2 AP): +35 HP to ally. Basic attacks apply SHOCK!"
         case (.arcanist, .skill2):
-            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG + SHOCK + Pulls foe 1 tile!"
+            let targets = hasUnlockedMastery ? 3 : 2
+            return "Chain Bolt (2 AP): \(attackDamage + 10) DMG + SHOCK + Pulls (\(targets) targets)!"
         case (.shadowblade, .skill1):
             return "Shadow Blink (2 AP): Teleport OR Swap with any unit; next hit +12 & POISON!"
         case (.shadowblade, .skill2):
@@ -165,12 +167,21 @@ final class UnitModel: Identifiable {
         }
     }
     
-    // MARK: - Level-Up Upgrade Options
-    var statUpgradePreview: String {
+    // MARK: - Level-Up Tactical Traits
+    var masteryTitlePreview: String {
         switch unitClass {
-        case .vanguard: return "+30 Max HP & +8 ATK"
-        case .arcanist: return "+18 Max HP & +12 ATK"
-        case .shadowblade: return "+20 Max HP & +11 ATK"
+        case .vanguard: return "[1] TITAN BASH (+20 HP)"
+        case .arcanist: return "[1] STORM CONDUIT (+10 ATK)"
+        case .shadowblade: return "[1] RELENTLESS FLANK (+15 HP)"
+        default: return "[1] TACTICAL MASTERY"
+        }
+    }
+    
+    var masteryDescPreview: String {
+        switch unitClass {
+        case .vanguard: return "Shield Bash pushes 2 tiles & +20 Max HP!"
+        case .arcanist: return "Chain Bolt arcs to 3 targets & +10 ATK!"
+        case .shadowblade: return "Flanking Crits refund +1 AP (once/turn) & +15 HP!"
         default: return "+20 Max HP & +10 ATK"
         }
     }
@@ -178,7 +189,7 @@ final class UnitModel: Identifiable {
     var skill2UnlockPreview: String {
         switch unitClass {
         case .vanguard: return "Unlock IRON CLEAVE (AoE Slash + Heal)"
-        case .arcanist: return "Unlock CHAIN BOLT (2-Target Shock + Pull)"
+        case .arcanist: return "Unlock CHAIN BOLT (Shock + Pull)"
         case .shadowblade: return "Unlock VENOM FAN (Range-2 Poison AoE)"
         default: return "Unlock Skill 2"
         }
@@ -193,21 +204,20 @@ final class UnitModel: Identifiable {
         }
     }
     
-    func applyStatUpgrade() {
+    func applyMasteryUnlock() {
+        hasUnlockedMastery = true
         switch unitClass {
         case .vanguard:
-            maxHP += 30
-            currentHP = min(maxHP, currentHP + 30)
-            attackDamage += 8
-        case .arcanist:
-            maxHP += 18
-            currentHP = min(maxHP, currentHP + 18)
-            attackDamage += 12
-        case .shadowblade:
             maxHP += 20
             currentHP = min(maxHP, currentHP + 20)
-            attackDamage += 11
-        default: break
+        case .arcanist:
+            attackDamage += 10
+        case .shadowblade:
+            maxHP += 15
+            currentHP = min(maxHP, currentHP + 15)
+        default:
+            maxHP += 20
+            currentHP = min(maxHP, currentHP + 20)
         }
         pendingLevelUps = max(0, pendingLevelUps - 1)
     }

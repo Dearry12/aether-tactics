@@ -9,6 +9,7 @@ final class GameScene: SKScene {
     
     private struct ActiveEnemyIntent {
         let enemyID: UUID
+        let indexNumber: Int
         var targetCoords: [GridCoord]
         let damage: Int
         let isAoE: Bool
@@ -25,6 +26,7 @@ final class GameScene: SKScene {
     
     private var activeRelics: [RunRelic] = []
     private var shadowBlinkEmpowerIDs: Set<UUID> = []
+    private var flankingRefundUsedIDs: Set<UUID> = []
     private var enemyIntents: [UUID: ActiveEnemyIntent] = [:]
     private var totalTurns: Int = 1
     private var finalRunRank: String = "A"
@@ -123,6 +125,7 @@ final class GameScene: SKScene {
     private var unitPendingUpgrade: UnitModel?
     private let relicOverlay = SKNode()
     private var offeredRelics: [RunRelic] = []
+    private var guideOverlay: TacticalGuideNode?
     
     override func didMove(to view: SKView) {
         backgroundColor = SKColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1.0)
@@ -304,7 +307,7 @@ final class GameScene: SKScene {
         pauseOverlay.addChild(dim)
         
         let modal = SKShapeNode.retroPanel(
-            size: CGSize(width: 264, height: 310),
+            size: CGSize(width: 264, height: 356),
             fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
             borderColor: SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
         )
@@ -315,20 +318,21 @@ final class GameScene: SKScene {
         title.text = "== PAUSE MENU =="
         title.fontSize = 16
         title.fontColor = .white
-        title.position = CGPoint(x: 0, y: 114)
+        title.position = CGPoint(x: 0, y: 138)
         title.zPosition = 2
         modal.addChild(title)
         
         let items: [(String, String, CGFloat, SKColor)] = [
-            ("RESUME QUEST", "resumeBtn", 60, SKColor(red: 0.0, green: 0.62, blue: 0.88, alpha: 1.0)),
-            ("CHIPTUNE: ON", "soundBtn", 6, SKColor(red: 0.14, green: 0.22, blue: 0.32, alpha: 1.0)),
-            ("RESTART RUN", "restartRunBtn", -48, SKColor(red: 0.18, green: 0.20, blue: 0.28, alpha: 1.0)),
-            ("SAVE & TITLE", "homeBtn", -102, SKColor(red: 0.45, green: 0.14, blue: 0.18, alpha: 1.0))
+            ("RESUME QUEST", "resumeBtn", 86, SKColor(red: 0.0, green: 0.62, blue: 0.88, alpha: 1.0)),
+            ("FIELD GUIDE (?)", "guideMenuBtn", 34, SKColor(red: 0.18, green: 0.26, blue: 0.36, alpha: 1.0)),
+            ("CHIPTUNE: ON", "soundBtn", -18, SKColor(red: 0.14, green: 0.22, blue: 0.32, alpha: 1.0)),
+            ("RESTART RUN", "restartRunBtn", -70, SKColor(red: 0.18, green: 0.20, blue: 0.28, alpha: 1.0)),
+            ("SAVE & TITLE", "homeBtn", -122, SKColor(red: 0.45, green: 0.14, blue: 0.18, alpha: 1.0))
         ]
         
         for (label, name, yPos, color) in items {
             let btn = SKShapeNode.retroPanel(
-                size: CGSize(width: 210, height: 40),
+                size: CGSize(width: 210, height: 38),
                 fillColor: color,
                 borderColor: .white,
                 innerBorder: false
@@ -372,7 +376,8 @@ final class GameScene: SKScene {
                 currentXP: $0.currentXP,
                 pendingLevelUps: $0.pendingLevelUps,
                 hasUnlockedSkill2: $0.hasUnlockedSkill2,
-                hasUnlockedPassive: $0.hasUnlockedPassive
+                hasUnlockedPassive: $0.hasUnlockedPassive,
+                hasUnlockedMastery: $0.hasUnlockedMastery
             )
         }
         
@@ -393,6 +398,7 @@ final class GameScene: SKScene {
         isOverdriveMode = saved.isOverdrive
         activeRelics = saved.activeRelicRaws.compactMap { RunRelic(rawValue: $0) }
         shadowBlinkEmpowerIDs.removeAll()
+        flankingRefundUsedIDs.removeAll()
         enemyIntents.removeAll()
         units.removeAll()
         
@@ -408,6 +414,7 @@ final class GameScene: SKScene {
             hero.pendingLevelUps = hData.pendingLevelUps
             hero.hasUnlockedSkill2 = hData.hasUnlockedSkill2
             hero.hasUnlockedPassive = hData.hasUnlockedPassive
+            hero.hasUnlockedMastery = hData.hasUnlockedMastery ?? false
             units.append(hero)
         }
         
@@ -459,16 +466,18 @@ final class GameScene: SKScene {
         modal.addChild(badge)
         
         let prompt = SKLabelNode(fontNamed: "Menlo-Bold")
-        prompt.text = "CHOOSE 1 UPGRADE:"
+        prompt.text = "CHOOSE 1 TACTICAL TRAIT:"
         prompt.fontSize = 10.5
         prompt.fontColor = .white
         prompt.position = CGPoint(x: 0, y: cardH / 2 - 54)
         prompt.zPosition = 2
         modal.addChild(prompt)
         
+        let opt1Title = !unit.hasUnlockedMastery ? unit.masteryTitlePreview : "[1] COMBAT VITALITY"
+        let opt1Sub = !unit.hasUnlockedMastery ? unit.masteryDescPreview : "+25 Max HP & +8 ATK"
         let statCard = createUpgradeOptionCard(
-            title: "[1] ATTRIBUTE BOOST",
-            subtitle: unit.statUpgradePreview,
+            title: opt1Title,
+            subtitle: opt1Sub,
             name: "upgradeStatBtn",
             width: cardW - 32,
             fillColor: SKColor(red: 0.10, green: 0.22, blue: 0.34, alpha: 1.0),
@@ -486,8 +495,8 @@ final class GameScene: SKScene {
             opt2Title = "[2] PASSIVE MASTERY"
             opt2Sub = unit.passiveUnlockPreview
         } else {
-            opt2Title = "[2] APEX POWER (+18 ATK)"
-            opt2Sub = "+18 ATK & +20 Max HP"
+            opt2Title = "[2] APEX POWER (+16 ATK)"
+            opt2Sub = "+16 ATK & +20 Max HP"
         }
         
         let skillCard = createUpgradeOptionCard(
@@ -608,6 +617,7 @@ final class GameScene: SKScene {
         totalTurns = 1
         activeRelics.removeAll()
         shadowBlinkEmpowerIDs.removeAll()
+        flankingRefundUsedIDs.removeAll()
         enemyIntents.removeAll()
         units.removeAll()
         
@@ -632,6 +642,7 @@ final class GameScene: SKScene {
         pathPreviewLine.path = nil
         lastMoveSnapshot = nil
         enemyIntents.removeAll()
+        flankingRefundUsedIDs.removeAll()
         
         units.removeAll { $0.team == .enemy }
         let startCoords = [GridCoord(x: 1, y: 0), GridCoord(x: 4, y: 0)]
@@ -766,19 +777,18 @@ final class GameScene: SKScene {
         }
     }
     
-    private var allLockedIntentCoords: Set<GridCoord> {
-        var set: Set<GridCoord> = []
+    private func intentLabel(at coord: GridCoord) -> String? {
         for (enemyID, intent) in enemyIntents {
-            if units.contains(where: { $0.id == enemyID && $0.isAlive }) {
-                set.formUnion(intent.targetCoords)
+            if units.contains(where: { $0.id == enemyID && $0.isAlive }) && intent.targetCoords.contains(coord) {
+                return "⚠[\(intent.indexNumber)]-\(intent.damage)"
             }
         }
-        return set
+        return nil
     }
     
     private func applyBaseTileVisual(_ node: TileNode, at coord: GridCoord) {
-        if allLockedIntentCoords.contains(coord) {
-            node.setHighlight(.bossTelegraph)
+        if let label = intentLabel(at: coord) {
+            node.setHighlight(.enemyIntent(label: label))
             return
         }
         switch gridMap.tileType(at: coord) {
@@ -813,15 +823,18 @@ final class GameScene: SKScene {
     
     private func lockInitialEnemyIntents() {
         enemyIntents.removeAll()
+        var nextIndex = 1
         for enemy in units where enemy.team == .enemy && enemy.isAlive {
             let plan = EnemyAI.planMoveAndIntent(for: enemy, allUnits: units, grid: gridMap)
             if !plan.lockedTargets.isEmpty {
                 enemyIntents[enemy.id] = ActiveEnemyIntent(
                     enemyID: enemy.id,
+                    indexNumber: nextIndex,
                     targetCoords: plan.lockedTargets,
                     damage: plan.damage,
                     isAoE: plan.isAoE
                 )
+                nextIndex += 1
             }
         }
     }
@@ -829,7 +842,7 @@ final class GameScene: SKScene {
     private func refreshIntentAndThreatVisuals() {
         for enemy in units where enemy.team == .enemy && enemy.isAlive {
             if let intent = enemyIntents[enemy.id], !intent.targetCoords.isEmpty {
-                unitNodes[enemy.id]?.setIntentText("⚔\(intent.damage)")
+                unitNodes[enemy.id]?.setIntentText("[\(intent.indexNumber)]⚔\(intent.damage)")
             } else {
                 unitNodes[enemy.id]?.setIntentText(nil)
             }
@@ -862,7 +875,7 @@ final class GameScene: SKScene {
         }
         
         if let intent = enemyIntents[enemy.id], !intent.targetCoords.isEmpty {
-            return statusPrefix + "INTENT: Strikes red ⚠ tiles for \(intent.damage) DMG next turn! Push/Swap to dodge!"
+            return statusPrefix + "TARGET [\(intent.indexNumber)]: Strikes ⚠[\(intent.indexNumber)] for \(intent.damage) DMG! Push/Swap to dodge!"
         }
         
         switch enemy.unitClass {
@@ -923,7 +936,7 @@ final class GameScene: SKScene {
             unitStatsLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
             
             if let unit = selectedUnit {
-                let passiveTag = unit.hasUnlockedPassive ? "★" : ""
+                let passiveTag = (unit.hasUnlockedPassive || unit.hasUnlockedMastery) ? "★" : ""
                 let empowerTag = shadowBlinkEmpowerIDs.contains(unit.id) ? "[+12]" : ""
                 let atkCost = unit.basicAttackAPCost
                 unitTitleLabel.text = "\(unit.name.uppercased())\(passiveTag)\(empowerTag) LV.\(unit.level)"
@@ -959,7 +972,7 @@ final class GameScene: SKScene {
                     let remainingAP = unit.currentAP - cost
                     let tileType = gridMap.tileType(at: previewCoord)
                     let tacticalAdvice: String
-                    if allLockedIntentCoords.contains(previewCoord) {
+                    if intentLabel(at: previewCoord) != nil {
                         tacticalAdvice = "DANGER: Enemy will strike here! Avoid ending turn here!"
                     } else if tileType == .trap {
                         tacticalAdvice = "WARNING: Spike Trap (-15 HP)! Tap again to confirm."
@@ -1000,7 +1013,7 @@ final class GameScene: SKScene {
                 }
             } else {
                 unitTitleLabel.text = "TAP HERO TO ACT • TAP FOE FOR INTEL"
-                unitStatsLabel.text = "Red ⚠ Tiles = Enemy Intent Next Turn!"
+                unitStatsLabel.text = "Match [1] Foe to ⚠[1] Red Tile Intent!"
                 skillDescLabel.text = activeRelics.isEmpty
                     ? "Push/Swap enemies out of red tiles or combo SHOCK + POISON!"
                     : "Relics: " + activeRelics.map { $0.rawValue }.joined(separator: ", ")
@@ -1040,7 +1053,7 @@ final class GameScene: SKScene {
                 phaseLabel.fontColor = SKColor(red: 0.12, green: 0.88, blue: 0.48, alpha: 1.0)
                 actionButtonLabel.text = "NEXT FLOOR ▶"
                 unitTitleLabel.text = "VICTORY! (+50 XP)"
-                unitStatsLabel.text = "Level Up & Relic Vault ready!"
+                unitStatsLabel.text = "Tactical Traits & Relic Vault ready!"
                 skillDescLabel.text = "Tap NEXT FLOOR to claim rewards."
             } else {
                 phaseLabel.text = "RANK \(finalRunRank) CLEAR!"
@@ -1060,7 +1073,7 @@ final class GameScene: SKScene {
             actionButton.alpha = 1.0
             unitTitleLabel.text = "DEFEATED ON FLR \(currentFloor) (TURN \(totalTurns))"
             unitStatsLabel.text = "Your party was wiped out"
-            skillDescLabel.text = "Tip: Watch red ⚠ enemy intent tiles and use Bash/Swap!"
+            skillDescLabel.text = "Tip: Watch numbered ⚠[1] enemy intent tiles and use Bash/Swap!"
         }
     }
     
@@ -1083,6 +1096,15 @@ final class GameScene: SKScene {
         let location = touch.location(in: self)
         let tappedNodes = nodes(at: location)
         
+        if let guide = guideOverlay {
+            if tappedNodes.contains(where: { $0.name == "closeGuideBtn" }) {
+                SoundEngine.shared.play(.tap)
+                guide.removeFromParent()
+                guideOverlay = nil
+            }
+            return
+        }
+        
         if !relicOverlay.isHidden {
             for (idx, relic) in offeredRelics.enumerated() {
                 if tappedNodes.contains(where: { $0.name == "pickRelic_\(idx)" }) {
@@ -1097,7 +1119,14 @@ final class GameScene: SKScene {
         if !levelUpOverlay.isHidden, let unit = unitPendingUpgrade {
             if tappedNodes.contains(where: { $0.name == "upgradeStatBtn" }) {
                 SoundEngine.shared.play(.tap)
-                unit.applyStatUpgrade()
+                if !unit.hasUnlockedMastery {
+                    unit.applyMasteryUnlock()
+                } else {
+                    unit.maxHP += 25
+                    unit.currentHP = min(unit.maxHP, unit.currentHP + 25)
+                    unit.attackDamage += 8
+                    unit.pendingLevelUps = max(0, unit.pendingLevelUps - 1)
+                }
                 unitNodes[unit.id]?.updateStatsDisplay()
                 if !checkAndShowPendingLevelUp() {
                     showRelicDraftOrProceed()
@@ -1109,7 +1138,7 @@ final class GameScene: SKScene {
                 } else if !unit.hasUnlockedPassive {
                     unit.applyPassiveUnlock()
                 } else {
-                    unit.attackDamage += 18
+                    unit.attackDamage += 16
                     unit.maxHP += 20
                     unit.currentHP = min(unit.maxHP, unit.currentHP + 20)
                     unit.pendingLevelUps = max(0, unit.pendingLevelUps - 1)
@@ -1126,6 +1155,11 @@ final class GameScene: SKScene {
             if tappedNodes.contains(where: { $0.name == "resumeBtn" }) {
                 SoundEngine.shared.play(.tap)
                 pauseOverlay.isHidden = true
+            } else if tappedNodes.contains(where: { $0.name == "guideMenuBtn" }) {
+                SoundEngine.shared.play(.tap)
+                let guide = TacticalGuideNode(sceneSize: size)
+                addChild(guide)
+                guideOverlay = guide
             } else if tappedNodes.contains(where: { $0.name == "soundBtn" }) {
                 SoundEngine.shared.isMuted.toggle()
                 soundToggleLabel.text = SoundEngine.shared.isMuted ? "CHIPTUNE: OFF" : "CHIPTUNE: ON"
@@ -1329,7 +1363,7 @@ final class GameScene: SKScene {
         
         if let intent = enemyIntents[enemy.id] {
             for targetCoord in intent.targetCoords {
-                tileNodes[targetCoord]?.setHighlight(.bossTelegraph)
+                tileNodes[targetCoord]?.setHighlight(.enemyIntent(label: "⚠[\(intent.indexNumber)]-\(intent.damage)"))
             }
         }
     }
@@ -1365,7 +1399,6 @@ final class GameScene: SKScene {
                     }
                 }
             } else if unit.unitClass == .shadowblade && selectedSkillSlot == .skill1 {
-                // Shadow Blink: petak kosong ATAU tukar posisi dengan unit lain dalam jarak 3
                 for x in 0..<gridMap.columns {
                     for y in 0..<gridMap.rows {
                         let c = GridCoord(x: x, y: y)
@@ -1415,7 +1448,6 @@ final class GameScene: SKScene {
             }
         }
         
-        // Tampilkan jangkauan & Damage Preview serangan dasar
         let atkCost = unit.basicAttackAPCost
         if unit.currentAP >= atkCost {
             for enemy in units where enemy.isAlive && enemy.team == .enemy {
@@ -1444,7 +1476,7 @@ final class GameScene: SKScene {
             let pushCoord = GridCoord(x: target.coord.x + dx, y: target.coord.y + dy)
             if !gridMap.isWalkable(pushCoord) { return "WALL -45!" }
             if units.contains(where: { $0.isAlive && $0.coord == pushCoord }) { return "SLAM -35x2!" }
-            return "PUSH -25"
+            return unit.hasUnlockedMastery ? "PUSH2 -25" : "PUSH -25"
         case (.vanguard, .skill2):
             return "-\(unit.attackDamage)"
         case (.arcanist, .skill2):
@@ -1496,7 +1528,6 @@ final class GameScene: SKScene {
             tNode.updateStatsDisplay()
             showFloatingText("⚡SHOCK!", color: SKColor(red: 0.80, green: 0.55, blue: 1.0, alpha: 1.0), at: CGPoint(x: pos.x, y: pos.y + 14))
             
-            // Konduktivitas Air: menyebar SHOCK ke musuh lain di petak air yang terhubung
             let waterNetwork = gridMap.connectedWaterTiles(from: target.coord)
             if !waterNetwork.isEmpty {
                 for foe in units where foe.isAlive && foe.team == .enemy && foe.id != target.id && waterNetwork.contains(foe.coord) {
@@ -1598,15 +1629,11 @@ final class GameScene: SKScene {
             spawnImpactParticles(at: unitNode.position, color: .yellow)
             spawnShockwaveRing(at: unitNode.position, color: .yellow)
             
-            if Bool.random() {
-                unit.attackDamage += 10
-                showFloatingText("CHEST: +10 ATK!", color: .yellow, at: unitNode.position)
-            } else {
-                unit.maxHP += 20
-                unit.currentHP = min(unit.maxHP, unit.currentHP + 30)
-                unitNode.updateStatsDisplay()
-                showFloatingText("CHEST: +30 HP!", color: .green, at: unitNode.position)
-            }
+            unit.attackDamage += 8
+            unit.maxHP += 15
+            unit.currentHP = min(unit.maxHP, unit.currentHP + 25)
+            unitNode.updateStatsDisplay()
+            showFloatingText("BOON: +8 ATK & +25 HP!", color: .yellow, at: unitNode.position, isCrit: true)
             if currentPhase == .playerTurn { updateHUD() }
             
         } else if type == .shrine && unit.team == .player {
@@ -1680,7 +1707,7 @@ final class GameScene: SKScene {
         refreshIntentAndThreatVisuals()
     }
     
-    // MARK: - Basic Attack Execution (Progressive AP)
+    // MARK: - Basic Attack Execution
     private func performAttack(attacker: UnitModel, target: UnitModel, completion: @escaping () -> Void) {
         let apCost = attacker.team == .player ? attacker.basicAttackAPCost : 1
         guard attacker.currentAP >= apCost,
@@ -1718,6 +1745,12 @@ final class GameScene: SKScene {
             
             let finalDamage = preview.damage
             let flanked = preview.isFlanking
+            
+            if flanked && attacker.unitClass == .shadowblade && attacker.hasUnlockedMastery && !self.flankingRefundUsedIDs.contains(attacker.id) {
+                self.flankingRefundUsedIDs.insert(attacker.id)
+                attacker.currentAP = min(attacker.maxAP, attacker.currentAP + 1)
+                attackerNode.updateStatsDisplay()
+            }
             
             target.currentHP = max(0, target.currentHP - finalDamage)
             targetNode.updateStatsDisplay()
@@ -1845,11 +1878,7 @@ final class GameScene: SKScene {
         
         let dx = target.coord.x - attacker.coord.x
         let dy = target.coord.y - attacker.coord.y
-        let pushCoord = GridCoord(x: target.coord.x + dx, y: target.coord.y + dy)
-        
-        let hitWall = !gridMap.isWalkable(pushCoord)
-        let collidedUnit = units.first(where: { $0.isAlive && $0.coord == pushCoord })
-        let canPush = !hitWall && collidedUnit == nil
+        let maxPushSteps = attacker.hasUnlockedMastery ? 2 : 1
         
         let originalPos = attackerNode.position
         let targetPos = targetNode.position
@@ -1861,68 +1890,95 @@ final class GameScene: SKScene {
         ])) { [weak self] in
             guard let self = self else { return }
             
-            if hitWall {
-                SoundEngine.shared.triggerHaptic(.heavy)
-                self.triggerMicroHitstop(duration: 0.045)
-                target.currentHP = max(0, target.currentHP - 45)
-                targetNode.updateStatsDisplay()
-                targetNode.playHitFlash()
-                self.spawnImpactParticles(at: targetNode.position, color: .cyan)
-                self.showFloatingText("-45 WALL SLAM!", color: .cyan, at: targetNode.position, isCrit: true)
-                self.shakeScreen(intensity: 8)
-                
-                if !target.isAlive {
-                    self.handleUnitDefeated(target, killer: attacker)
-                } else {
-                    self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
+            var currentPos = target.coord
+            var actualStepsMoved = 0
+            var hitWall = false
+            var collidedUnit: UnitModel?
+            
+            for _ in 0..<maxPushSteps {
+                let nextCoord = GridCoord(x: currentPos.x + dx, y: currentPos.y + dy)
+                if !self.gridMap.isWalkable(nextCoord) {
+                    hitWall = true
+                    break
                 }
-                self.finishPlayerSkill(attacker: attacker)
-                
-            } else if let other = collidedUnit {
-                SoundEngine.shared.triggerHaptic(.heavy)
-                self.triggerMicroHitstop(duration: 0.045)
-                target.currentHP = max(0, target.currentHP - 35)
-                other.currentHP = max(0, other.currentHP - 35)
-                targetNode.updateStatsDisplay()
-                targetNode.playHitFlash()
-                self.unitNodes[other.id]?.updateStatsDisplay()
-                self.unitNodes[other.id]?.playHitFlash()
-                
-                self.spawnImpactParticles(at: targetNode.position, color: .yellow)
-                self.showFloatingText("-35 COLLIDE!", color: .yellow, at: targetNode.position, isCrit: true)
-                if let oPos = self.unitNodes[other.id]?.position {
-                    self.showFloatingText("-35 COLLIDE!", color: .yellow, at: oPos, isCrit: true)
+                if let other = self.units.first(where: { $0.isAlive && $0.id != target.id && $0.coord == nextCoord }) {
+                    collidedUnit = other
+                    break
                 }
-                self.shakeScreen(intensity: 8)
-                
-                if !target.isAlive { self.handleUnitDefeated(target, killer: attacker) }
-                if !other.isAlive { self.handleUnitDefeated(other, killer: attacker) }
-                self.finishPlayerSkill(attacker: attacker)
-                
-            } else if canPush {
-                target.currentHP = max(0, target.currentHP - 25)
-                targetNode.updateStatsDisplay()
-                targetNode.playHitFlash()
-                self.spawnImpactParticles(at: targetNode.position, color: .cyan)
-                self.showFloatingText("-25 PUSH!", color: .cyan, at: targetNode.position, isCrit: true)
-                self.shakeScreen(intensity: 6)
-                
-                // Geser niat serangan musuh (memungkinkan Friendly Fire ke musuh lain!)
+                currentPos = nextCoord
+                actualStepsMoved += 1
+            }
+            
+            if actualStepsMoved > 0 {
+                target.coord = currentPos
                 if var intent = self.enemyIntents[target.id], !intent.isAoE {
-                    intent.targetCoords = intent.targetCoords.map { GridCoord(x: $0.x + dx, y: $0.y + dy) }
+                    intent.targetCoords = intent.targetCoords.map {
+                        GridCoord(x: $0.x + dx * actualStepsMoved, y: $0.y + dy * actualStepsMoved)
+                    }
                     self.enemyIntents[target.id] = intent
                 }
-                
-                if target.isAlive {
-                    target.coord = pushCoord
-                    targetNode.run(SKAction.move(to: self.screenPosition(for: pushCoord), duration: 0.16)) {
-                        self.triggerTileEffect(at: pushCoord, for: target)
-                        self.finishPlayerSkill(attacker: attacker)
+            }
+            
+            let finalizeMovementAndImpact = {
+                if hitWall {
+                    SoundEngine.shared.triggerHaptic(.heavy)
+                    self.triggerMicroHitstop(duration: 0.045)
+                    target.currentHP = max(0, target.currentHP - 45)
+                    targetNode.updateStatsDisplay()
+                    targetNode.playHitFlash()
+                    self.spawnImpactParticles(at: targetNode.position, color: .cyan)
+                    self.showFloatingText("-45 WALL SLAM!", color: .cyan, at: targetNode.position, isCrit: true)
+                    self.shakeScreen(intensity: 8)
+                    
+                    if !target.isAlive {
+                        self.handleUnitDefeated(target, killer: attacker)
+                    } else {
+                        self.applyElementalEffect(to: target, element: .shock, sourceHero: attacker)
                     }
+                    self.finishPlayerSkill(attacker: attacker)
+                } else if let other = collidedUnit {
+                    SoundEngine.shared.triggerHaptic(.heavy)
+                    self.triggerMicroHitstop(duration: 0.045)
+                    target.currentHP = max(0, target.currentHP - 35)
+                    other.currentHP = max(0, other.currentHP - 35)
+                    targetNode.updateStatsDisplay()
+                    targetNode.playHitFlash()
+                    self.unitNodes[other.id]?.updateStatsDisplay()
+                    self.unitNodes[other.id]?.playHitFlash()
+                    
+                    self.spawnImpactParticles(at: targetNode.position, color: .yellow)
+                    self.showFloatingText("-35 COLLIDE!", color: .yellow, at: targetNode.position, isCrit: true)
+                    if let oPos = self.unitNodes[other.id]?.position {
+                        self.showFloatingText("-35 COLLIDE!", color: .yellow, at: oPos, isCrit: true)
+                    }
+                    self.shakeScreen(intensity: 8)
+                    
+                    if !target.isAlive { self.handleUnitDefeated(target, killer: attacker) }
+                    if !other.isAlive { self.handleUnitDefeated(other, killer: attacker) }
+                    self.finishPlayerSkill(attacker: attacker)
                 } else {
-                    self.handleUnitDefeated(target, killer: attacker)
+                    target.currentHP = max(0, target.currentHP - 25)
+                    targetNode.updateStatsDisplay()
+                    targetNode.playHitFlash()
+                    self.spawnImpactParticles(at: targetNode.position, color: .cyan)
+                    self.showFloatingText("-25 PUSH!", color: .cyan, at: targetNode.position, isCrit: true)
+                    self.shakeScreen(intensity: 6)
+                    
+                    if !target.isAlive {
+                        self.handleUnitDefeated(target, killer: attacker)
+                    } else {
+                        self.triggerTileEffect(at: currentPos, for: target)
+                    }
                     self.finishPlayerSkill(attacker: attacker)
                 }
+            }
+            
+            if actualStepsMoved > 0 {
+                targetNode.run(SKAction.move(to: self.screenPosition(for: currentPos), duration: 0.16)) {
+                    finalizeMovementAndImpact()
+                }
+            } else {
+                finalizeMovementAndImpact()
             }
         }
     }
@@ -2025,7 +2081,6 @@ final class GameScene: SKScene {
             handleUnitDefeated(primaryTarget, killer: caster)
         } else {
             applyElementalEffect(to: primaryTarget, element: .shock, sourceHero: caster)
-            // Tarik target 1 petak mendekati Arcanist jika petak kosong
             let stepX = (caster.coord.x - primaryTarget.coord.x).signum()
             let stepY = (caster.coord.y - primaryTarget.coord.y).signum()
             let pullCoord = abs(caster.coord.x - primaryTarget.coord.x) >= abs(caster.coord.y - primaryTarget.coord.y)
@@ -2040,8 +2095,13 @@ final class GameScene: SKScene {
             }
         }
         
-        if let secondary = units.first(where: { $0.isAlive && $0.team == .enemy && $0.id != primaryTarget.id && $0.coord.manhattanDistance(to: primaryTarget.coord) <= 3 }),
-           let secNode = unitNodes[secondary.id] {
+        let extraTargetsCount = caster.hasUnlockedMastery ? 2 : 1
+        let secondaries = units.filter {
+            $0.isAlive && $0.team == .enemy && $0.id != primaryTarget.id && $0.coord.manhattanDistance(to: primaryTarget.coord) <= 3
+        }.prefix(extraTargetsCount)
+        
+        for secondary in secondaries {
+            guard let secNode = unitNodes[secondary.id] else { continue }
             spawnLightningArc(from: primaryNode.position, to: secNode.position, color: .cyan)
             let arcDmg = 25
             secondary.currentHP = max(0, secondary.currentHP - arcDmg)
@@ -2083,7 +2143,6 @@ final class GameScene: SKScene {
         
         spawnImpactParticles(at: startPos, color: emerald)
         
-        // Jika petak tujuan ditempati unit lain, lakukan TUKAR POSISI (SWAP)!
         if let swapTarget = units.first(where: { $0.isAlive && $0.coord == destination }),
            let swapNode = unitNodes[swapTarget.id] {
             rogue.coord = destination
@@ -2168,13 +2227,12 @@ final class GameScene: SKScene {
         }
     }
     
-    // MARK: - Enemy Turn: Resolve Locked Intents (Including Friendly Fire) -> Move & Lock New Intent
+    // MARK: - Enemy Turn
     private func executeEnemyTurn() {
         lastMoveSnapshot = nil
         clearSelection()
         currentPhase = .enemyTurn
         
-        // 1. Proses Poison DoT
         for enemy in units where enemy.team == .enemy && enemy.isAlive && enemy.poisonTurns > 0 {
             enemy.poisonTurns -= 1
             enemy.currentHP = max(0, enemy.currentHP - 12)
@@ -2189,7 +2247,6 @@ final class GameScene: SKScene {
         }
         if checkWinOrLoseCondition() { return }
         
-        // 2. Eksekusi seluruh Enemy Intent yang terkunci (bisa mengenai Hero ATAU sesama Musuh!)
         let aliveEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         var resolvedAnyIntent = false
         
@@ -2226,7 +2283,6 @@ final class GameScene: SKScene {
         clearHighlights()
         if checkWinOrLoseCondition() { return }
         
-        // 3. Regenerasi AP musuh & gerakkan mereka untuk mengunci Intent baru
         let remainingEnemies = units.filter { $0.team == .enemy && $0.isAlive }
         for enemy in remainingEnemies {
             let baseAP = enemy.unitClass == .shadowAssassin ? 4 : 3
@@ -2241,11 +2297,11 @@ final class GameScene: SKScene {
         
         let delayBeforeMove = resolvedAnyIntent ? 0.45 : 0.15
         run(SKAction.wait(forDuration: delayBeforeMove)) { [weak self] in
-            self?.processNextEnemyMoveAndLock(index: 0, enemies: remainingEnemies)
+            self?.processNextEnemyMoveAndLock(index: 0, enemies: remainingEnemies, nextIntentIndex: 1)
         }
     }
     
-    private func processNextEnemyMoveAndLock(index: Int, enemies: [UnitModel]) {
+    private func processNextEnemyMoveAndLock(index: Int, enemies: [UnitModel], nextIntentIndex: Int) {
         if checkWinOrLoseCondition() { return }
         
         guard index < enemies.count else {
@@ -2258,7 +2314,7 @@ final class GameScene: SKScene {
         
         let enemy = enemies[index]
         guard enemy.isAlive else {
-            processNextEnemyMoveAndLock(index: index + 1, enemies: enemies)
+            processNextEnemyMoveAndLock(index: index + 1, enemies: enemies, nextIntentIndex: nextIntentIndex)
             return
         }
         
@@ -2267,16 +2323,19 @@ final class GameScene: SKScene {
             let plan = EnemyAI.planMoveAndIntent(for: enemy, allUnits: self.units, grid: self.gridMap)
             
             let lockAndAdvance = {
+                var updatedIntentIdx = nextIntentIndex
                 if enemy.isAlive && !plan.lockedTargets.isEmpty {
                     self.enemyIntents[enemy.id] = ActiveEnemyIntent(
                         enemyID: enemy.id,
+                        indexNumber: updatedIntentIdx,
                         targetCoords: plan.lockedTargets,
                         damage: plan.damage,
                         isAoE: plan.isAoE
                     )
-                    self.unitNodes[enemy.id]?.setIntentText("⚔\(plan.damage)")
+                    self.unitNodes[enemy.id]?.setIntentText("[\(updatedIntentIdx)]⚔\(plan.damage)")
+                    updatedIntentIdx += 1
                 }
-                self.processNextEnemyMoveAndLock(index: index + 1, enemies: enemies)
+                self.processNextEnemyMoveAndLock(index: index + 1, enemies: enemies, nextIntentIndex: updatedIntentIdx)
             }
             
             if let dest = plan.moveDestination {
@@ -2293,6 +2352,7 @@ final class GameScene: SKScene {
     private func startPlayerTurn() {
         totalTurns += 1
         lastMoveSnapshot = nil
+        flankingRefundUsedIDs.removeAll()
         refreshIntentAndThreatVisuals()
         for player in units where player.isAlive && player.team == .player {
             let previousAP = player.currentAP

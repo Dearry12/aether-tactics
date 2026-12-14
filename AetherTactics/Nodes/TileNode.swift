@@ -14,7 +14,7 @@ final class TileNode: SKShapeNode {
         case attackRange
         case skillRange
         case enemyThreat
-        case bossTelegraph
+        case enemyIntent(label: String)
         case obstacle
         case chest
         case trap
@@ -106,13 +106,13 @@ final class TileNode: SKShapeNode {
             self.fillColor = SKColor(red: 0.90, green: 0.18, blue: 0.28, alpha: 0.30)
             self.strokeColor = SKColor(red: 1.0, green: 0.36, blue: 0.42, alpha: 0.85)
             
-        case .bossTelegraph:
+        case .enemyIntent(let label):
             self.fillColor = SKColor(red: 0.92, green: 0.16, blue: 0.14, alpha: 0.58)
             self.strokeColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
             self.lineWidth = 3.0
-            costLabel.text = "⚠SLAM"
-            costLabel.fontSize = 9.5
-            costLabel.fontColor = SKColor(red: 1.0, green: 0.90, blue: 0.30, alpha: 1.0)
+            costLabel.text = label
+            costLabel.fontSize = 8.8
+            costLabel.fontColor = SKColor(red: 1.0, green: 0.92, blue: 0.35, alpha: 1.0)
             costLabel.isHidden = false
             
         case .obstacle:

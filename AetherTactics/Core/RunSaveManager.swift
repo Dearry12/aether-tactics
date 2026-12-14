@@ -10,6 +10,7 @@ struct SavedHeroData: Codable {
     let pendingLevelUps: Int
     let hasUnlockedSkill2: Bool
     let hasUnlockedPassive: Bool
+    let hasUnlockedMastery: Bool?
 }
 
 struct SavedRunState: Codable {

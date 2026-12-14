@@ -44,6 +44,8 @@ final class MainMenuScene: SKScene {
         borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
     )
     
+    private var guideOverlay: TacticalGuideNode?
+    
     override func didMove(to view: SKView) {
         backgroundColor = SKColor(red: 0.05, green: 0.06, blue: 0.10, alpha: 1.0)
         SoundEngine.shared.stopAmbientMusic()
@@ -79,7 +81,7 @@ final class MainMenuScene: SKScene {
         badge.text = "[ 8-BIT TACTICAL RPG ]"
         badge.fontSize = 10.5
         badge.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        badge.position = CGPoint(x: size.width / 2, y: size.height - 68)
+        badge.position = CGPoint(x: size.width / 2, y: size.height - 64)
         badge.zPosition = 10
         addChild(badge)
         
@@ -87,20 +89,39 @@ final class MainMenuScene: SKScene {
         title.text = "AETHER TACTICS"
         title.fontSize = 27
         title.fontColor = .white
-        title.position = CGPoint(x: size.width / 2, y: size.height - 98)
+        title.position = CGPoint(x: size.width / 2, y: size.height - 94)
         title.zPosition = 10
         addChild(title)
+        
+        let guideBtn = SKShapeNode.retroPanel(
+            size: CGSize(width: 148, height: 24),
+            fillColor: SKColor(red: 0.14, green: 0.20, blue: 0.30, alpha: 1.0),
+            borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.9),
+            innerBorder: false
+        )
+        guideBtn.position = CGPoint(x: size.width / 2, y: size.height - 118)
+        guideBtn.zPosition = 10
+        guideBtn.name = "openGuideBtn"
+        
+        let guideLbl = SKLabelNode(fontNamed: "Menlo-Bold")
+        guideLbl.text = "[? HOW TO PLAY]"
+        guideLbl.fontSize = 9.5
+        guideLbl.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
+        guideLbl.verticalAlignmentMode = .center
+        guideLbl.name = "openGuideBtn"
+        guideBtn.addChild(guideLbl)
+        addChild(guideBtn)
     }
     
     private func setupStatsCard() {
         let stats = RunStatsManager.shared
         let cardW = size.width - 42
         let card = SKShapeNode.retroPanel(
-            size: CGSize(width: cardW, height: 60),
+            size: CGSize(width: cardW, height: 54),
             fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
             borderColor: SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.85)
         )
-        card.position = CGPoint(x: size.width / 2, y: size.height - 148)
+        card.position = CGPoint(x: size.width / 2, y: size.height - 166)
         card.zPosition = 10
         addChild(card)
         
@@ -108,7 +129,7 @@ final class MainMenuScene: SKScene {
         header.text = "QUEST LOG • BEST RANK: \(stats.bestRank)"
         header.fontSize = 9.5
         header.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 1.0)
-        header.position = CGPoint(x: 0, y: 11)
+        header.position = CGPoint(x: 0, y: 10)
         header.zPosition = 2
         card.addChild(header)
         
@@ -116,7 +137,7 @@ final class MainMenuScene: SKScene {
         recordText.text = "FLR \(stats.highestFloor)/5 | \(stats.totalEnemiesDefeated) SLAIN | \(stats.dungeonClears) CLEARS"
         recordText.fontSize = 10.5
         recordText.fontColor = .white
-        recordText.position = CGPoint(x: 0, y: -11)
+        recordText.position = CGPoint(x: 0, y: -10)
         recordText.zPosition = 2
         card.addChild(recordText)
     }
@@ -124,9 +145,9 @@ final class MainMenuScene: SKScene {
     private func setupPartySelector() {
         let prompt = SKLabelNode(fontNamed: "Menlo-Bold")
         prompt.text = "SELECT 2-HERO SQUAD:"
-        prompt.fontSize = 11.5
+        prompt.fontSize = 11
         prompt.fontColor = .white
-        prompt.position = CGPoint(x: size.width / 2, y: size.height - 198)
+        prompt.position = CGPoint(x: size.width / 2, y: size.height - 212)
         prompt.zPosition = 10
         addChild(prompt)
         
@@ -138,9 +159,9 @@ final class MainMenuScene: SKScene {
         
         let cardW = size.width - 42
         for (index, item) in roster.enumerated() {
-            let yPos = size.height - 246 - CGFloat(index) * 68
+            let yPos = size.height - 256 - CGFloat(index) * 66
             let card = SKShapeNode.retroPanel(
-                size: CGSize(width: cardW, height: 58),
+                size: CGSize(width: cardW, height: 56),
                 fillColor: SKColor(red: 0.08, green: 0.10, blue: 0.16, alpha: 1.0),
                 borderColor: SKColor(white: 1.0, alpha: 0.25)
             )
@@ -149,7 +170,7 @@ final class MainMenuScene: SKScene {
             card.name = "heroCard_\(item.0.rawValue)"
             
             let frames = PixelSpriteRenderer.shared.idleFrames(for: item.0)
-            let sprite = SKSpriteNode(texture: frames.first, size: CGSize(width: 36, height: 36))
+            let sprite = SKSpriteNode(texture: frames.first, size: CGSize(width: 34, height: 34))
             sprite.position = CGPoint(x: -cardW / 2 + 28, y: 0)
             sprite.zPosition = 2
             sprite.name = card.name
@@ -184,17 +205,9 @@ final class MainMenuScene: SKScene {
         
         partySummaryLabel.fontSize = 10.5
         partySummaryLabel.fontColor = SKColor(red: 0.22, green: 0.95, blue: 1.0, alpha: 1.0)
-        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 442)
+        partySummaryLabel.position = CGPoint(x: size.width / 2, y: size.height - 446)
         partySummaryLabel.zPosition = 10
         addChild(partySummaryLabel)
-        
-        let tipLabel = SKLabelNode(fontNamed: "Menlo-Bold")
-        tipLabel.text = "TIP: PUSH FOES INTO RED ZONES OR COMBO SHOCK+POISON!"
-        tipLabel.fontSize = 8.8
-        tipLabel.fontColor = SKColor(red: 1.0, green: 0.84, blue: 0.22, alpha: 0.95)
-        tipLabel.position = CGPoint(x: size.width / 2, y: size.height - 462)
-        tipLabel.zPosition = 10
-        addChild(tipLabel)
     }
     
     private func setupOverdriveAndActionButtons() {
@@ -283,6 +296,23 @@ final class MainMenuScene: SKScene {
         guard let touch = touches.first else { return }
         let location = touch.location(in: self)
         let tapped = nodes(at: location)
+        
+        if let guide = guideOverlay {
+            if tapped.contains(where: { $0.name == "closeGuideBtn" }) {
+                SoundEngine.shared.play(.tap)
+                guide.removeFromParent()
+                guideOverlay = nil
+            }
+            return
+        }
+        
+        if tapped.contains(where: { $0.name == "openGuideBtn" }) {
+            SoundEngine.shared.play(.tap)
+            let guide = TacticalGuideNode(sceneSize: size)
+            addChild(guide)
+            guideOverlay = guide
+            return
+        }
         
         for heroClass in UnitClass.allCases {
             if tapped.contains(where: { $0.name == "heroCard_\(heroClass.rawValue)" }) {
